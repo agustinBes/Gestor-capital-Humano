@@ -59,6 +59,95 @@ body {
   border-color: #3B82F6;
 }
 
+.search-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  box-sizing: border-box;
+  width: 100%;
+  gap: 0.875rem;
+  margin: 1.25rem 0;
+  padding: 1rem;
+  border: 1px solid #D4DCCB;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #F8FAF5, #E9EFE2);
+  box-shadow: 0 6px 18px rgba(30, 42, 28, 0.08);
+}
+
+.search-toolbar__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+  gap: 0.75rem 1rem;
+  min-width: 0;
+}
+
+.search-toolbar__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  color: #263522;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.search-toolbar__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #A8B39F;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #1E2A1C;
+  font: inherit;
+  font-weight: 400;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.search-toolbar__input::placeholder {
+  color: #737D6D;
+}
+
+.search-toolbar__input:focus-visible {
+  border-color: #365332;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(54, 83, 50, 0.16);
+}
+
+.search-toolbar__button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.1rem;
+  border: 0;
+  border-radius: 8px;
+  background: #233622;
+  color: #FFFFFF;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.search-toolbar__button:hover:not(:disabled) {
+  background: #365332;
+  transform: translateY(-1px);
+}
+
+.search-toolbar__button:focus-visible {
+  outline: 3px solid rgba(54, 83, 50, 0.3);
+  outline-offset: 2px;
+}
+
+.search-toolbar__button:disabled {
+  background: #7A8378;
+  cursor: not-allowed;
+}
+
 .form-field-list,
 .form-option-list {
   display: flex;
@@ -97,6 +186,14 @@ body {
 }
 
 @media (max-width: 600px) {
+  .search-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .search-toolbar__button {
+    width: 100%;
+  }
+
   .form-option-item {
     grid-template-columns: minmax(0, 1fr);
   }

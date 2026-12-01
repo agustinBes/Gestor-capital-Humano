@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Boton from "../../componentes/boton";
-import Input2 from "../../componentes/input2";
+import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import {
   backendRequest,
   getErrorMessage,
+  getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type CandidatoDto,
 } from "@/lib/backend-api";
@@ -24,14 +25,19 @@ export default function EvaluarCandidato() {
   const [busquedaRealizada, setBusquedaRealizada] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
+  const [mensajeSinResultados, setMensajeSinResultados] = useState("");
 
-  const buscarCandidatos = async () => {
+  const buscarCandidatos = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     const idCandidato = numero.trim();
     if (idCandidato && !isPositiveLongIdentifier(idCandidato)) {
       setError("El ID del candidato debe ser un entero positivo dentro del rango Long.");
       setCandidatos([]);
       setSeleccionados([]);
       setBusquedaRealizada(false);
+      setNumero("");
+      setNombre("");
+      setApellido("");
       return;
     }
 
@@ -42,6 +48,7 @@ export default function EvaluarCandidato() {
 
     setCargando(true);
     setError("");
+    setMensajeSinResultados("");
     setBusquedaRealizada(true);
     try {
       const query = parametros.toString();
@@ -52,9 +59,17 @@ export default function EvaluarCandidato() {
       setSeleccionados([]);
     } catch (errorBusqueda: unknown) {
       setCandidatos([]);
-      setError(getErrorMessage(errorBusqueda));
+      const mensajeNoResultados = getSearchEmptyResultMessage(errorBusqueda);
+      if (mensajeNoResultados) {
+        setMensajeSinResultados(mensajeNoResultados);
+      } else {
+        setError(getErrorMessage(errorBusqueda));
+      }
     } finally {
       setCargando(false);
+      setNumero("");
+      setNombre("");
+      setApellido("");
     }
   };
 
@@ -97,32 +112,41 @@ export default function EvaluarCandidato() {
         }}
       >
         <h2 style={{ textAlign: "center", fontSize: "2rem" }}>Búsqueda de candidatos</h2>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "1rem" }}>
-          <Input2
-            label="Nro. candidato"
-            placeholder="ID del candidato"
-            value={numero}
-            type="number"
-            min={1}
-            step={1}
-            onChange={(event) => setNumero(event.target.value)}
-          />
-          <Input2
-            label="Nombre"
-            placeholder="Nombre"
-            value={nombre}
-            onChange={(event) => setNombre(event.target.value)}
-          />
-          <Input2
-            label="Apellido"
-            placeholder="Apellido"
-            value={apellido}
-            onChange={(event) => setApellido(event.target.value)}
-          />
-        </div>
-        <div style={{ textAlign: "center", margin: "1rem" }}>
-          <Boton texto="Buscar candidatos" onClick={buscarCandidatos} disabled={cargando} />
-        </div>
+        <BarraBusqueda onSubmit={buscarCandidatos} disabled={cargando}>
+          <label className="search-toolbar__field" htmlFor="filtro-numero-candidato">
+            Nro. de candidato
+            <input
+              id="filtro-numero-candidato"
+              className="search-toolbar__input"
+              placeholder="ID del candidato"
+              type="number"
+              min={1}
+              step={1}
+              value={numero}
+              onChange={(event) => setNumero(event.target.value)}
+            />
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-nombre-candidato">
+            Nombre
+            <input
+              id="filtro-nombre-candidato"
+              className="search-toolbar__input"
+              placeholder="Nombre"
+              value={nombre}
+              onChange={(event) => setNombre(event.target.value)}
+            />
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-apellido-candidato">
+            Apellido
+            <input
+              id="filtro-apellido-candidato"
+              className="search-toolbar__input"
+              placeholder="Apellido"
+              value={apellido}
+              onChange={(event) => setApellido(event.target.value)}
+            />
+          </label>
+        </BarraBusqueda>
 
         {cargando && <p role="status">Consultando candidatos en el backend...</p>}
         {error && (
@@ -144,12 +168,12 @@ export default function EvaluarCandidato() {
               seleccionados={candidatos.flatMap((candidato, index) =>
                 seleccionados.includes(candidato.id) ? [index] : []
               )}
+              mensajeVacio={
+                candidatos.length === 0
+                  ? mensajeSinResultados || "No hay candidatos para esos filtros."
+                  : undefined
+              }
             />
-            {candidatos.length === 0 && (
-              <FeedbackMessage variant="warning">
-                No hay candidatos para esos filtros.
-              </FeedbackMessage>
-            )}
             <div style={{ display: "flex", justifyContent: "center", gap: "1rem", margin: "1rem" }}>
               <Boton
                 texto="Agregar seleccionados"

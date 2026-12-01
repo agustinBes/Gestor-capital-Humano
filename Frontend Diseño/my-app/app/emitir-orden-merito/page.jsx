@@ -1,11 +1,12 @@
 "use client";
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Boton from "../../componentes/boton";
+import BarraBusqueda from "@/componentes/barra-busqueda";
 import Link from "next/dist/client/link";
-import Input from "../../componentes/input";
-import Input2 from "../../componentes/input2";
 
 export default function CompletarCuestionario() {
+  const router = useRouter();
   const [paddingArriba, setPaddingArriba] = useState("12rem");
   const [codigo, setCodigo] = useState("");
   const [puesto, setPuesto] = useState("");
@@ -24,26 +25,31 @@ export default function CompletarCuestionario() {
     return () => window.removeEventListener("resize", ajustarPadding);
   }, []);
 
-  // Soporta tanto eventos (e.target.value) como valores directos si tu <Input> es custom
-  const manejarCambioMayuscula = (setter) => (eOrValue) => {
-    const rawValue =
-      eOrValue && eOrValue.target !== undefined
-        ? eOrValue.target.value
-        : String(eOrValue ?? "");
-    setter(rawValue.toUpperCase());
+  const manejarCambioMayuscula = (setter) => (event) => {
+    setter(event.target.value.toUpperCase());
   };
 
   const manejarSubmit = (e) => {
+    e.preventDefault();
     const hayAlMenosUnCampo =
       codigo.trim().length > 0 ||
       puesto.trim().length > 0 ||
       empresa.trim().length > 0;
 
     if (!hayAlMenosUnCampo) {
-      e.preventDefault();
       alert("Debes completar al menos un criterio de búsqueda antes de continuar.");
       return;
     }
+
+    const parametros = new URLSearchParams();
+    if (codigo.trim()) parametros.set("codigo", codigo.trim());
+    if (puesto.trim()) parametros.set("puesto", puesto.trim());
+    if (empresa.trim()) parametros.set("empresa", empresa.trim());
+
+    setCodigo("");
+    setPuesto("");
+    setEmpresa("");
+    router.push(`/emitir-orden-merito/dos?${parametros.toString()}`);
   };
 
   return (
@@ -94,49 +100,42 @@ export default function CompletarCuestionario() {
           }}
         />
         Completar criterios de busqueda (al menos uno) para emitir la orden de merito
-        <div id="formulario">
-          <form action="/emitir-orden-merito/dos/" onSubmit={manejarSubmit}>
-            <div style={{ display: "flex", gap: "50px", textAlign: "center", margin: "1rem 0" }}>
-              <Input2
-                label="Codigo:   "
-                placeholder="Codigo"
-                name="codigo"
-                value={codigo}
-                onChange={manejarCambioMayuscula(setCodigo)}
-                style={{ textTransform: "uppercase" }}
-              />
-              <Input2
-                label="Puesto:   "
-                placeholder="Puesto"
-                name="puesto"
-                value={puesto}
-                onChange={manejarCambioMayuscula(setPuesto)}
-                style={{ textTransform: "uppercase" }}
-              />
-            </div>
-            <Input2
-              label="Empresa:   "
-              placeholder="Empresa"
-              name="empresa"
+        <BarraBusqueda onSubmit={manejarSubmit}>
+          <label className="search-toolbar__field" htmlFor="filtro-codigo-orden-merito">
+            Código
+            <input
+              id="filtro-codigo-orden-merito"
+              className="search-toolbar__input"
+              placeholder="Código del puesto"
+              value={codigo}
+              onChange={manejarCambioMayuscula(setCodigo)}
+            />
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-puesto-orden-merito">
+            Puesto
+            <input
+              id="filtro-puesto-orden-merito"
+              className="search-toolbar__input"
+              placeholder="Nombre del puesto"
+              value={puesto}
+              onChange={manejarCambioMayuscula(setPuesto)}
+            />
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-empresa-orden-merito">
+            Empresa
+            <input
+              id="filtro-empresa-orden-merito"
+              className="search-toolbar__input"
+              placeholder="Nombre de empresa"
               value={empresa}
               onChange={manejarCambioMayuscula(setEmpresa)}
-              style={{ textTransform: "uppercase" }}
             />
-            <div
-              style={{
-                display: "flex",
-                gap: "100px",
-                textAlign: "center",
-                margin: "1rem 0",
-                justifyContent: "center",
-              }}
-            >
-<Link href="/">
-              <Boton texto="Cancelar" padding="10px 20px" type="button" />
-</Link>
-              <Boton texto="Buscar" padding="10px 20px" type="submit" />
-            </div>
-          </form>
+          </label>
+        </BarraBusqueda>
+        <div style={{ display: "flex", justifyContent: "center", marginTop: "0.5rem" }}>
+          <Link href="/">
+            <Boton texto="Cancelar" padding="10px 20px" type="button" />
+          </Link>
         </div>
       </div>
     </div>

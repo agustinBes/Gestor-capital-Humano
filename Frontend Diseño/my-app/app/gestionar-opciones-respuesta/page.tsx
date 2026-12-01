@@ -3,12 +3,14 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import Boton from "../../componentes/boton";
+import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
+  getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type OpcionRespuestaDto,
   type OpcionRespuestaDtoCreate,
@@ -44,6 +46,7 @@ const controlStyle = {
   borderRadius: "4px",
 };
 
+
 const overlayStyle = {
   position: "fixed" as const,
   inset: 0,
@@ -57,6 +60,7 @@ const overlayStyle = {
 export default function GestionarOpcionesRespuesta() {
   const [opcionesRespuesta, setOpcionesRespuesta] = useState<OpcionRespuestaDto[]>([]);
   const [busqueda, setBusqueda] = useState("");
+  const [filtroAplicado, setFiltroAplicado] = useState("");
   const [seleccionada, setSeleccionada] = useState<number | null>(null);
   const [formulario, setFormulario] = useState(formularioVacio);
   const [idEdicion, setIdEdicion] = useState<number | null>(null);
@@ -66,12 +70,14 @@ export default function GestionarOpcionesRespuesta() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
+  const [mensajeSinResultados, setMensajeSinResultados] = useState("");
 
   const consultar = async (filtro = "") => {
     setConsultaRealizada(true);
     setCargando(true);
     setError("");
     setMensaje("");
+    setMensajeSinResultados("");
     try {
       const path = filtro
         ? `/opciones-de-respuesta/nombre/${encodeURIComponent(filtro)}`
@@ -82,15 +88,31 @@ export default function GestionarOpcionesRespuesta() {
     } catch (errorSolicitud: unknown) {
       setOpcionesRespuesta([]);
       setSeleccionada(null);
-      setError(getErrorMessage(errorSolicitud));
+      const mensajeNoResultados = getSearchEmptyResultMessage(errorSolicitud);
+      if (mensajeNoResultados) {
+        setMensajeSinResultados(mensajeNoResultados);
+      } else {
+        setError(getErrorMessage(errorSolicitud));
+      }
     } finally {
       setCargando(false);
     }
   };
 
+  const buscar = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const filtro = busqueda.trim();
+    setFiltroAplicado(filtro);
+    try {
+      await consultar(filtro);
+    } finally {
+      setBusqueda("");
+    }
+  };
+
   const refrescarConsulta = async () => {
     if (consultaRealizada) {
-      await consultar(busqueda.trim());
+      await consultar(filtroAplicado);
       return;
     }
 
@@ -280,34 +302,18 @@ export default function GestionarOpcionesRespuesta() {
         }}
       >
         <h1 style={{ textAlign: "center", fontSize: "2rem" }}>Gestionar opciones de respuesta</h1>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.75rem" }}>
-          <label>
-            Buscar por nombre
+        <BarraBusqueda onSubmit={buscar} disabled={cargando}>
+          <label className="search-toolbar__field" htmlFor="filtro-opciones-respuesta">
+            Opciones de respuesta
             <input
+              id="filtro-opciones-respuesta"
+              className="search-toolbar__input"
               value={busqueda}
               onChange={(event) => setBusqueda(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void consultar(busqueda.trim());
-              }}
-              style={{ ...controlStyle, minWidth: "240px" }}
+              placeholder="Buscar por nombre"
             />
           </label>
-          <div style={{ alignSelf: "end", display: "flex", gap: "0.5rem" }}>
-            <Boton texto="Buscar" onClick={() => void consultar(busqueda.trim())} disabled={cargando} />
-            <Boton
-              texto="Limpiar"
-              onClick={() => {
-                setBusqueda("");
-                setOpcionesRespuesta([]);
-                setSeleccionada(null);
-                setConsultaRealizada(false);
-                setError("");
-                setMensaje("");
-              }}
-              disabled={cargando}
-            />
-          </div>
-        </div>
+        </BarraBusqueda>
 
         {cargando && <p role="status">Consultando opciones de respuesta...</p>}
         {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
@@ -331,6 +337,11 @@ export default function GestionarOpcionesRespuesta() {
             seleccionados={opcionesRespuesta.flatMap((item, index) =>
               item.id === seleccionada ? [index] : []
             )}
+            mensajeVacio={
+              !cargando && !error && opcionesRespuesta.length === 0
+                ? mensajeSinResultados || "No hay opciones de respuesta para esa búsqueda."
+                : undefined
+            }
           />
         )}
         {!consultaRealizada && (
@@ -338,12 +349,6 @@ export default function GestionarOpcionesRespuesta() {
             Ingresá un nombre y seleccioná Buscar para ver opciones de respuesta.
           </FeedbackMessage>
         )}
-        {consultaRealizada && !cargando && !error && opcionesRespuesta.length === 0 && (
-          <FeedbackMessage variant="warning">
-            No hay opciones de respuesta para esa búsqueda.
-          </FeedbackMessage>
-        )}
-
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nueva opción de respuesta" onClick={abrirAlta} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionada === null || cargando} />
@@ -407,7 +412,6 @@ export default function GestionarOpcionesRespuesta() {
                         max={32767}
                         step={1}
                         onChange={(event) => actualizarOpcion(opcion.fila, "orden", event.target.value)}
-                        readOnly={idEdicion !== null}
                         required
                         style={controlStyle}
                       />
@@ -419,18 +423,24 @@ export default function GestionarOpcionesRespuesta() {
                         onChange={(event) => actualizarOpcion(opcion.fila, "descripcion", event.target.value)}
                         maxLength={100}
                         required
-                        rows={2}
-                        style={controlStyle}
+                        rows={1}
+                        style={ {...controlStyle,resize:"none"} }
                       />
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => quitarOpcion(opcion.fila)}
-                      disabled={idEdicion !== null || formulario.opciones.length <= 2}
-                      style={{ padding: "0.5rem", cursor: idEdicion !== null || formulario.opciones.length <= 2 ? "not-allowed" : "pointer" }}
-                    >
-                      Quitar
-                    </button>
+                   
+                    {idEdicion === null && (
+                      <button
+                        type="button"
+                        onClick={() => quitarOpcion(opcion.fila)}
+                        disabled={formulario.opciones.length <= 2}
+                        style={{
+                          padding: "0.5rem",
+                          cursor: formulario.opciones.length <= 2 ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        Quitar
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

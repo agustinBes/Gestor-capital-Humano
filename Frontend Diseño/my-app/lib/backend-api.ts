@@ -257,3 +257,15 @@ export function getErrorMessage(error: unknown): string {
   }
   return error instanceof Error ? error.message : "No se pudo completar la solicitud.";
 }
+
+export function getSearchEmptyResultMessage(error: unknown): string | null {
+  if (!(error instanceof BackendApiError) || error.status !== 404) return null;
+
+  const message = error.message
+    .replace(/^\s*\(?404(?:\s+Not Found)?\)?\s*:?\s*/i, "")
+    .trim();
+  if (!message || message === `El servidor respondió con HTTP ${error.status}.`) {
+    return "No se encontraron resultados para los filtros seleccionados.";
+  }
+  return message;
+}

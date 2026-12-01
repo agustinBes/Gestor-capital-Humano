@@ -3,12 +3,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Boton from "../../componentes/boton";
+import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
+  getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type CompetenciaDtoSinFactores,
   type FactorDto,
@@ -53,6 +55,7 @@ export default function GestionarFactores() {
   const [competencias, setCompetencias] = useState<CompetenciaDtoSinFactores[]>([]);
   const [busquedaFactor, setBusquedaFactor] = useState("");
   const [busquedaCompetencia, setBusquedaCompetencia] = useState("");
+  const [filtrosAplicados, setFiltrosAplicados] = useState({ factor: "", competencia: "" });
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
   const [formulario, setFormulario] = useState(formularioVacio);
   const [idEdicion, setIdEdicion] = useState<number | null>(null);
@@ -63,12 +66,14 @@ export default function GestionarFactores() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
+  const [mensajeSinResultados, setMensajeSinResultados] = useState("");
 
   const consultar = async (filtroFactor = "", filtroCompetencia = "") => {
     if (!filtroFactor && !filtroCompetencia) {
       setFactores([]);
       setSeleccionado(null);
       setConsultaRealizada(false);
+      setMensajeSinResultados("");
       return;
     }
 
@@ -76,6 +81,7 @@ export default function GestionarFactores() {
     setCargando(true);
     setError("");
     setMensaje("");
+    setMensajeSinResultados("");
     try {
       const parametros = new URLSearchParams();
       if (filtroFactor) parametros.set("factor", filtroFactor);
@@ -87,10 +93,47 @@ export default function GestionarFactores() {
     } catch (errorSolicitud: unknown) {
       setFactores([]);
       setSeleccionado(null);
-      setError(getErrorMessage(errorSolicitud));
+      const mensajeNoResultados = getSearchEmptyResultMessage(errorSolicitud);
+      if (mensajeNoResultados) {
+        setMensajeSinResultados(mensajeNoResultados);
+      } else {
+        setError(getErrorMessage(errorSolicitud));
+      }
     } finally {
       setCargando(false);
     }
+  };
+
+  const buscar = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const filtros = {
+      factor: busquedaFactor.trim(),
+      competencia: busquedaCompetencia.trim(),
+    };
+    if (!filtros.factor && !filtros.competencia) return;
+
+    setFiltrosAplicados(filtros);
+    try {
+      await consultar(filtros.factor, filtros.competencia);
+    } finally {
+      setBusquedaFactor("");
+      setBusquedaCompetencia("");
+    }
+  };
+
+  const limpiarResultados = () => {
+    setFactores([]);
+    setSeleccionado(null);
+    setConsultaRealizada(false);
+  };
+
+  const refrescarConsulta = async () => {
+    if (consultaRealizada) {
+      await consultar(filtrosAplicados.factor, filtrosAplicados.competencia);
+      return;
+    }
+
+    limpiarResultados();
   };
 
   useEffect(() => {
@@ -179,13 +222,7 @@ export default function GestionarFactores() {
         body: JSON.stringify(body),
       });
       setModalAbierto(false);
-      if (busquedaFactor.trim() || busquedaCompetencia.trim()) {
-        await consultar(busquedaFactor.trim(), busquedaCompetencia.trim());
-      } else {
-        setFactores([]);
-        setSeleccionado(null);
-        setConsultaRealizada(false);
-      }
+      await refrescarConsulta();
       setMensaje(
         idEdicion === null
           ? `Factor creado: ${resultado.nombre}.`
@@ -219,13 +256,7 @@ export default function GestionarFactores() {
         `/factores/delete/${encodeURIComponent(idFactor)}/responsable/${encodeURIComponent(idConsultorLimpio)}`,
         { method: "DELETE" }
       );
-      if (busquedaFactor.trim() || busquedaCompetencia.trim()) {
-        await consultar(busquedaFactor.trim(), busquedaCompetencia.trim());
-      } else {
-        setFactores([]);
-        setSeleccionado(null);
-        setConsultaRealizada(false);
-      }
+      await refrescarConsulta();
       setMensaje(respuesta);
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
@@ -251,36 +282,31 @@ export default function GestionarFactores() {
         }}
       >
         <h1 style={{ textAlign: "center", fontSize: "2rem" }}>Gestionar factores</h1>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.75rem" }}>
-          <label>
+        <BarraBusqueda
+          onSubmit={buscar}
+          disabled={cargando || (!busquedaFactor.trim() && !busquedaCompetencia.trim())}
+        >
+          <label className="search-toolbar__field" htmlFor="filtro-factor">
             Factor
-            <input value={busquedaFactor} onChange={(event) => setBusquedaFactor(event.target.value)} style={controlStyle} />
+            <input
+              id="filtro-factor"
+              className="search-toolbar__input"
+              value={busquedaFactor}
+              onChange={(event) => setBusquedaFactor(event.target.value)}
+              placeholder="Nombre o código"
+            />
           </label>
-          <label>
+          <label className="search-toolbar__field" htmlFor="filtro-competencia">
             Competencia
-            <input value={busquedaCompetencia} onChange={(event) => setBusquedaCompetencia(event.target.value)} style={controlStyle} />
+            <input
+              id="filtro-competencia"
+              className="search-toolbar__input"
+              value={busquedaCompetencia}
+              onChange={(event) => setBusquedaCompetencia(event.target.value)}
+              placeholder="Nombre o código"
+            />
           </label>
-          <div style={{ alignSelf: "end", display: "flex", gap: "0.5rem" }}>
-            <Boton
-              texto="Buscar"
-              onClick={() => void consultar(busquedaFactor.trim(), busquedaCompetencia.trim())}
-              disabled={cargando || (!busquedaFactor.trim() && !busquedaCompetencia.trim())}
-            />
-            <Boton
-              texto="Limpiar"
-              onClick={() => {
-                setBusquedaFactor("");
-                setBusquedaCompetencia("");
-                setFactores([]);
-                setSeleccionado(null);
-                setConsultaRealizada(false);
-                setError("");
-                setMensaje("");
-              }}
-              disabled={cargando}
-            />
-          </div>
-        </div>
+        </BarraBusqueda>
 
         {cargando && <p role="status">Consultando factores del backend...</p>}
         {cargandoCatalogo && <p role="status">Cargando competencias para los formularios...</p>}
@@ -302,6 +328,11 @@ export default function GestionarFactores() {
             seleccionados={factores.flatMap((item, index) =>
               item.id === seleccionado ? [index] : []
             )}
+            mensajeVacio={
+              !cargando && !error && factores.length === 0
+                ? mensajeSinResultados || "No hay factores para esos filtros."
+                : undefined
+            }
           />
         )}
         {!consultaRealizada && (
@@ -309,10 +340,6 @@ export default function GestionarFactores() {
             Ingresá un filtro y seleccioná Buscar para ver factores.
           </FeedbackMessage>
         )}
-        {consultaRealizada && !cargando && !error && factores.length === 0 && (
-          <FeedbackMessage variant="warning">No hay factores para esos filtros.</FeedbackMessage>
-        )}
-
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nuevo factor" onClick={abrirAlta} disabled={cargandoCatalogo || competencias.length === 0} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionado === null || cargando} />

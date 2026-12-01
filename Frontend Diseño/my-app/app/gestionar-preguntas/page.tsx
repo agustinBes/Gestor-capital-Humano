@@ -1,8 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
-import Input from "../../componentes/input";
-import Input2 from "../../componentes/input2";
+import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import Link from "next/dist/client/link";
@@ -10,6 +9,7 @@ import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
+  getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type PreguntaDto,
   type PreguntaDtoCreate,
@@ -25,6 +25,7 @@ export default function EvaluarCandidato() {
   const [preguntas, setPreguntas] = useState<PreguntaDto[]>([]);
   const [cargando, setCargando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState("");
+  const [mensajeSinResultados, setMensajeSinResultados] = useState("");
 
   const [seleccionados, setSeleccionados] = useState<number[]>([]);
   const [preguntaEnEdicion, setPreguntaEnEdicion] = useState<PreguntaDto | null>(null);
@@ -45,7 +46,8 @@ export default function EvaluarCandidato() {
     }
   };
 
-  const handleBuscarPregunta = async () => {
+  const handleBuscarPregunta = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     const hayAlMenosUnCampo =
       nombrePregunta.trim() !== "" ||
       factor.trim() !== "" ||
@@ -61,6 +63,7 @@ export default function EvaluarCandidato() {
     setPaddingArriba("1rem");
     setCargando(true);
     setErrorBusqueda("");
+    setMensajeSinResultados("");
 
     const parametros = new URLSearchParams();
     if (competencia.trim()) parametros.set("competencia", competencia.trim());
@@ -69,15 +72,24 @@ export default function EvaluarCandidato() {
 
     try {
       const resultado = await backendRequest<PreguntaDto[]>(
-        `/gestionar-preguntas/buscar/?${parametros.toString()}`
+        `/gestionar-preguntas/buscar?${parametros.toString()}`
       );
       setPreguntas(resultado);
       setSeleccionados([]);
     } catch (error: unknown) {
-      setErrorBusqueda(getErrorMessage(error));
+      const mensajeNoResultados = getSearchEmptyResultMessage(error);
+      if (mensajeNoResultados) {
+        setMensajeSinResultados(mensajeNoResultados);
+      } else {
+        setErrorBusqueda(getErrorMessage(error));
+      }
       setPreguntas([]);
+      setSeleccionados([]);
     } finally {
       setCargando(false);
+      setNombrePregunta("");
+      setFactor("");
+      setCompetencia("");
     }
   };
 
@@ -262,56 +274,42 @@ export default function EvaluarCandidato() {
           }}
         />
 
-        <div style={{ marginBottom: "10px" }}>
-          <Input2
-            label="Nombre de pregunta: "
-            placeholder="Nombre de pregunta"
-            value={nombrePregunta}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-              setNombrePregunta(e.target.value)
-            }
-          />
-        </div>
-        <div style={{ marginBottom: "10px", display: "flex", gap: "2rem" }}>
-          <div style={{ flex: "1" }}>
-            <Input2
-              label="Factor: "
-              placeholder="Factor"
+        <BarraBusqueda onSubmit={handleBuscarPregunta} disabled={cargando}>
+          <label className="search-toolbar__field" htmlFor="filtro-pregunta">
+            Pregunta
+            <input
+              id="filtro-pregunta"
+              className="search-toolbar__input"
+              placeholder="Nombre de pregunta"
+              value={nombrePregunta}
+              onChange={(event) => setNombrePregunta(event.target.value)}
+            />
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-factor">
+            Factor
+            <input
+              id="filtro-factor"
+              className="search-toolbar__input"
+              placeholder="Nombre o código"
               value={factor}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setFactor(e.target.value)
-              }
+              onChange={(event) => setFactor(event.target.value)}
             />
-          </div>
-          <div style={{ flex: "1" }}>
-            <Input2
-              label="Competencia: "
-              placeholder="Competencia"
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-competencia">
+            Competencia
+            <input
+              id="filtro-competencia"
+              className="search-toolbar__input"
+              placeholder="Nombre o código"
               value={competencia}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                setCompetencia(e.target.value)
-              }
+              onChange={(event) => setCompetencia(event.target.value)}
             />
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            gap: "70px",
-            textAlign: "center",
-            margin: "1rem 0",
-            justifyContent: "center",
-          }}
-        >
+          </label>
+        </BarraBusqueda>
+        <div style={{ display: "flex", justifyContent: "center", margin: "0.5rem 0 1rem" }}>
           <Link href="/gestionar-preguntas/dar-alta-pregunta">
             <Boton texto="Nueva pregunta" padding="10px 10px" />
           </Link>
-          <Boton
-            texto="Buscar pregunta"
-            onClick={handleBuscarPregunta}
-            padding="10px 10px"
-          />
         </div>
 
         {mostrarTablas && (
@@ -340,6 +338,11 @@ export default function EvaluarCandidato() {
                 ])}
                 onRowClick={seleccionDeFilas}
                 seleccionados={seleccionados}
+                mensajeVacio={
+                  !cargando && !errorBusqueda && preguntas.length === 0
+                    ? mensajeSinResultados || "No hay preguntas que coincidan con los filtros."
+                    : undefined
+                }
               />
 
               <div
@@ -372,11 +375,6 @@ export default function EvaluarCandidato() {
         {mostrarTablas && errorBusqueda && (
           <FeedbackMessage variant="error">
             No se pudieron cargar las preguntas: {errorBusqueda}
-          </FeedbackMessage>
-        )}
-        {mostrarTablas && !cargando && !errorBusqueda && preguntas.length === 0 && (
-          <FeedbackMessage variant="warning">
-            No hay preguntas que coincidan con los filtros.
           </FeedbackMessage>
         )}
       </div>

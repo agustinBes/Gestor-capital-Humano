@@ -6,7 +6,9 @@ import Boton from "../../../../componentes/boton";
 import Tabla from "../../../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import {
+  backendRequest,
   getErrorMessage,
+  getSearchEmptyResultMessage,
   type EvaluacionOrdenMeritoDto,
 } from "@/lib/backend-api";
 
@@ -17,8 +19,9 @@ function EvaluacionesDelPuesto() {
     idPuesto: string;
     evaluaciones: EvaluacionOrdenMeritoDto[];
     error: string;
+    mensajeSinResultados: string;
     ready: boolean;
-  }>({ idPuesto: "", evaluaciones: [], error: "", ready: false });
+  }>({ idPuesto: "", evaluaciones: [], error: "", mensajeSinResultados: "", ready: false });
   const [seleccionadas, setSeleccionadas] = useState<number[]>([]);
   const [generando, setGenerando] = useState(false);
   const [pdfUrl, setPdfUrl] = useState("");
@@ -34,22 +37,16 @@ function EvaluacionesDelPuesto() {
 
     setPdfUrl("");
     let activo = true;
-    fetch(`/api/backend/emitir-orden-merito/emitir-orden-merito/${encodeURIComponent(idPuesto)}`, {
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          const detail = await response.text();
-          throw new Error(detail || `Error del backend (${response.status})`);
-        }
-        return (await response.json()) as EvaluacionOrdenMeritoDto[];
-      })
+    backendRequest<EvaluacionOrdenMeritoDto[]>(
+      `/emitir-orden-merito/emitir-orden-merito/${encodeURIComponent(idPuesto)}`
+    )
       .then((resultado) => {
         if (activo) {
           setResultado({
             idPuesto,
             evaluaciones: resultado,
             error: "",
+            mensajeSinResultados: "",
             ready: true,
           });
           setSeleccionadas([]);
@@ -57,10 +54,12 @@ function EvaluacionesDelPuesto() {
       })
       .catch((solicitudError: unknown) => {
         if (activo) {
+          const mensajeSinResultados = getSearchEmptyResultMessage(solicitudError);
           setResultado({
             idPuesto,
             evaluaciones: [],
-            error: getErrorMessage(solicitudError),
+            error: mensajeSinResultados ? "" : getErrorMessage(solicitudError),
+            mensajeSinResultados: mensajeSinResultados ?? "",
             ready: true,
           });
         }
@@ -73,6 +72,7 @@ function EvaluacionesDelPuesto() {
 
   const cargando = Boolean(idPuesto) && (!resultado.ready || resultado.idPuesto !== idPuesto);
   const evaluaciones = cargando ? [] : resultado.evaluaciones;
+  const mensajeSinResultados = cargando ? "" : resultado.mensajeSinResultados;
   const error = !idPuesto
     ? "No se recibió el identificador del puesto."
     : cargando
@@ -157,14 +157,14 @@ function EvaluacionesDelPuesto() {
           ])}
           onRowClick={seleccionarFila}
           seleccionados={seleccionadas}
+          mensajeVacio={
+            !cargando && !error && evaluaciones.length === 0
+              ? mensajeSinResultados || "El backend no devolvió evaluaciones para este puesto."
+              : undefined
+          }
         />
         {cargando && <p role="status">Cargando evaluaciones...</p>}
         {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
-        {!cargando && !error && evaluaciones.length === 0 && (
-          <FeedbackMessage variant="warning">
-            El backend no devolvió evaluaciones para este puesto.
-          </FeedbackMessage>
-        )}
         <div style={{ display: "flex", justifyContent: "center", margin: "1.5rem" }}>
           <Boton
             texto={generando ? "Generando reporte..." : "Emitir orden de mérito"}

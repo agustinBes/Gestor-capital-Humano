@@ -2,9 +2,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Boton from "../../componentes/boton";
+import BarraBusqueda from "@/componentes/barra-busqueda";
 import Link from "next/dist/client/link";
-import Input from "../../componentes/input";
-import Input2 from "../../componentes/input2";
 
 export default function CompletarCuestionario() {
   const router = useRouter();
@@ -41,12 +40,20 @@ export default function CompletarCuestionario() {
       return;
     }
 
+    const parametros = {
+      codigo: codigo.trim(),
+      empresa: empresa.trim(),
+      puesto: nombrePuesto.trim(),
+    };
     const params = new URLSearchParams();
-    if (codigo.trim()) params.set("codigo", codigo.trim());
-    if (empresa.trim()) params.set("empresa", empresa.trim());
-    if (nombrePuesto.trim()) params.set("puesto", nombrePuesto.trim());
+    if (parametros.codigo) params.set("codigo", parametros.codigo);
+    if (parametros.empresa) params.set("empresa", parametros.empresa);
+    if (parametros.puesto) params.set("puesto", parametros.puesto);
 
     const queryString = params.toString();
+    setCodigo("");
+    setEmpresa("");
+    setNombrePuesto("");
     router.push(queryString ? `/gestionar-puestos/dos/?${queryString}` : "/gestionar-puestos/dos/");
   };
 
@@ -97,41 +104,38 @@ export default function CompletarCuestionario() {
             alignSelf: "stretch",
           }}
         />
-        <div id="formulario">
-          <form onSubmit={handleSubmit}>
-            <Input2
-              label="Codigo:   "
-              placeholder="Codigo"
+        <BarraBusqueda onSubmit={handleSubmit}>
+          <label className="search-toolbar__field" htmlFor="filtro-codigo-puesto">
+            Código
+            <input
+              id="filtro-codigo-puesto"
+              className="search-toolbar__input"
+              placeholder="Código del puesto"
               value={codigo}
-              onChange={(e) => setCodigo(e.target.value)}
+              onChange={(event) => setCodigo(event.target.value)}
             />
-            <br />
-            <Input2
-              label="Empresa:   "
-              placeholder="Empresa"
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-empresa-puesto">
+            Empresa
+            <input
+              id="filtro-empresa-puesto"
+              className="search-toolbar__input"
+              placeholder="Nombre de empresa"
               value={empresa}
-              onChange={(e) => setEmpresa(e.target.value)}
+              onChange={(event) => setEmpresa(event.target.value)}
             />
-            <br />
-            <Input2
-              label="Nombre del puesto:   "
-              placeholder="Puesto"
+          </label>
+          <label className="search-toolbar__field" htmlFor="filtro-nombre-puesto">
+            Puesto
+            <input
+              id="filtro-nombre-puesto"
+              className="search-toolbar__input"
+              placeholder="Nombre del puesto"
               value={nombrePuesto}
-              onChange={(e) => setNombrePuesto(e.target.value)}
+              onChange={(event) => setNombrePuesto(event.target.value)}
             />
-            <div
-              style={{
-                display: "flex",
-                gap: "50px",
-                textAlign: "center",
-                margin: "1rem 0",
-                justifyContent: "center",
-              }}
-            >
-              <Boton texto="Buscar puesto" padding="10px 20px" type="submit" />
-            </div>
-          </form>
-        </div>
+          </label>
+        </BarraBusqueda>
         <Link href="/gestionar-puestos/dar-alta-puesto">
           <Boton texto="Nuevo puesto" padding="10px 20px" />
         </Link>

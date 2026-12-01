@@ -3,12 +3,14 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import Boton from "../../componentes/boton";
+import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
+  getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type CompetenciaDto,
   type CompetenciaDtoCreate,
@@ -44,6 +46,7 @@ const overlayStyle = {
 export default function GestionarCompetencias() {
   const [competencias, setCompetencias] = useState<CompetenciaDto[]>([]);
   const [busqueda, setBusqueda] = useState("");
+  const [filtroAplicado, setFiltroAplicado] = useState("");
   const [seleccionada, setSeleccionada] = useState<number | null>(null);
   const [formulario, setFormulario] = useState(formularioVacio);
   const [idEdicion, setIdEdicion] = useState<number | null>(null);
@@ -53,12 +56,14 @@ export default function GestionarCompetencias() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
+  const [mensajeSinResultados, setMensajeSinResultados] = useState("");
 
   const consultar = async (filtro = "") => {
     setConsultaRealizada(true);
     setCargando(true);
     setError("");
     setMensaje("");
+    setMensajeSinResultados("");
     try {
       const path = filtro
         ? `/gestionar-competencias/buscar/${encodeURIComponent(filtro)}`
@@ -69,15 +74,31 @@ export default function GestionarCompetencias() {
     } catch (errorSolicitud: unknown) {
       setCompetencias([]);
       setSeleccionada(null);
-      setError(getErrorMessage(errorSolicitud));
+      const mensajeNoResultados = getSearchEmptyResultMessage(errorSolicitud);
+      if (mensajeNoResultados) {
+        setMensajeSinResultados(mensajeNoResultados);
+      } else {
+        setError(getErrorMessage(errorSolicitud));
+      }
     } finally {
       setCargando(false);
     }
   };
 
+  const buscar = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const filtro = busqueda.trim();
+    setFiltroAplicado(filtro);
+    try {
+      await consultar(filtro);
+    } finally {
+      setBusqueda("");
+    }
+  };
+
   const refrescarConsulta = async () => {
     if (consultaRealizada) {
-      await consultar(busqueda.trim());
+      await consultar(filtroAplicado);
       return;
     }
 
@@ -202,34 +223,18 @@ export default function GestionarCompetencias() {
         }}
       >
         <h1 style={{ textAlign: "center", fontSize: "2rem" }}>Gestionar competencias</h1>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.75rem" }}>
-          <label>
-            Buscar por nombre
+        <BarraBusqueda onSubmit={buscar} disabled={cargando}>
+          <label className="search-toolbar__field" htmlFor="filtro-competencia">
+            Competencia
             <input
+              id="filtro-competencia"
+              className="search-toolbar__input"
               value={busqueda}
               onChange={(event) => setBusqueda(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void consultar(busqueda.trim());
-              }}
-              style={{ ...controlStyle, minWidth: "240px" }}
+              placeholder="Nombre o código"
             />
           </label>
-          <div style={{ alignSelf: "end" }}>
-            <Boton texto="Buscar" onClick={() => void consultar(busqueda.trim())} disabled={cargando} />
-            <Boton
-              texto="Limpiar"
-              onClick={() => {
-                setBusqueda("");
-                setCompetencias([]);
-                setSeleccionada(null);
-                setConsultaRealizada(false);
-                setError("");
-                setMensaje("");
-              }}
-              disabled={cargando}
-            />
-          </div>
-        </div>
+        </BarraBusqueda>
 
         {cargando && <p role="status">Consultando competencias del backend...</p>}
         {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
@@ -250,6 +255,11 @@ export default function GestionarCompetencias() {
             seleccionados={competencias.flatMap((item, index) =>
               item.id === seleccionada ? [index] : []
             )}
+            mensajeVacio={
+              !cargando && !error && competencias.length === 0
+                ? mensajeSinResultados || "No hay competencias que coincidan con la búsqueda."
+                : undefined
+            }
           />
         )}
         {!consultaRealizada && (
@@ -257,12 +267,6 @@ export default function GestionarCompetencias() {
             Ingresá un nombre y seleccioná Buscar para ver competencias.
           </FeedbackMessage>
         )}
-        {consultaRealizada && !cargando && !error && competencias.length === 0 && (
-          <FeedbackMessage variant="warning">
-            No hay competencias que coincidan con la búsqueda.
-          </FeedbackMessage>
-        )}
-
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nueva competencia" onClick={abrirAlta} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionada === null || cargando} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Boton from "../../../../componentes/boton";
 import Tabla from "../../../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
@@ -25,6 +25,10 @@ export default function EvaluarCandidatoPagina3() {
   const [evaluados] = useState(leerEvaluados);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    sessionStorage.removeItem("candidatosEvaluadosDto");
+  }, []);
 
   const exportar = async () => {
     setCargando(true);

@@ -8,6 +8,7 @@ import FeedbackMessage from "@/componentes/feedback-message";
 import {
   backendRequest,
   getErrorMessage,
+  getSearchEmptyResultMessage,
   type PuestoOrdenMeritoDto,
 } from "@/lib/backend-api";
 
@@ -27,8 +28,9 @@ function ResultadosOrdenMerito() {
     query: string;
     puestos: PuestoOrdenMeritoDto[];
     error: string;
+    mensajeSinResultados: string;
     ready: boolean;
-  }>({ query: "", puestos: [], error: "", ready: false });
+  }>({ query: "", puestos: [], error: "", mensajeSinResultados: "", ready: false });
   const [seleccionado, setSeleccionado] = useState<number[]>([]);
 
   useEffect(() => {
@@ -37,14 +39,24 @@ function ResultadosOrdenMerito() {
       `/emitir-orden-merito/buscar${query ? `?${query}` : ""}`
     )
       .then((puestos) => {
-        if (activo) setResultado({ query, puestos, error: "", ready: true });
-      })
-      .catch((solicitudError: unknown) => {
         if (activo) {
           setResultado({
             query,
+            puestos,
+            error: "",
+            mensajeSinResultados: "",
+            ready: true,
+          });
+        }
+      })
+      .catch((solicitudError: unknown) => {
+        if (activo) {
+          const mensajeSinResultados = getSearchEmptyResultMessage(solicitudError);
+          setResultado({
+            query,
             puestos: [],
-            error: getErrorMessage(solicitudError),
+            error: mensajeSinResultados ? "" : getErrorMessage(solicitudError),
+            mensajeSinResultados: mensajeSinResultados ?? "",
             ready: true,
           });
         }
@@ -58,6 +70,7 @@ function ResultadosOrdenMerito() {
   const cargando = !resultado.ready || resultado.query !== query;
   const error = cargando ? "" : resultado.error;
   const puestos = cargando ? [] : resultado.puestos;
+  const mensajeSinResultados = cargando ? "" : resultado.mensajeSinResultados;
 
   const continuar = () => {
     const puesto = seleccionado.length > 0 ? puestos[seleccionado[0]] : undefined;
@@ -89,16 +102,16 @@ function ResultadosOrdenMerito() {
           ])}
           onRowClick={(index) => setSeleccionado([index])}
           seleccionados={seleccionado}
+          mensajeVacio={
+            !cargando && !error && puestos.length === 0
+              ? mensajeSinResultados || "No hay puestos disponibles para esos criterios."
+              : undefined
+          }
         />
         {cargando && <p role="status">Buscando puestos...</p>}
         {error && (
           <FeedbackMessage variant="error">
             No se pudieron cargar los puestos: {error}
-          </FeedbackMessage>
-        )}
-        {!cargando && !error && puestos.length === 0 && (
-          <FeedbackMessage variant="warning">
-            No hay puestos disponibles para esos criterios.
           </FeedbackMessage>
         )}
         <div style={{ display: "flex", justifyContent: "center", margin: "1.5rem" }}>
