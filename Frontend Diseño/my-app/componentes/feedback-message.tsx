@@ -49,7 +49,7 @@ export default function FeedbackMessage({ children, variant = "info" }: Props) {
     .join(" ");
   const noSearchResults =
     variant === "error" &&
-    /\(404(?:\s+Not Found)?\).*no se encontraron resultados de b[uú]squeda/i.test(content);
+    /no se encontraron resultados/i.test(content);
   const displayVariant = noSearchResults ? "warning" : variant;
 
   return (
