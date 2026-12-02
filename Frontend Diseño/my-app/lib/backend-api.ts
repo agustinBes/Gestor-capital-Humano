@@ -209,6 +209,34 @@ export class BackendApiError extends Error {
   }
 }
 
+const DEFAULT_BACKEND_ERROR_MESSAGE = "El servidor no pudo completar la solicitud.";
+
+export function getBackendErrorMessage(detail: string): string {
+  if (!detail.trim()) return DEFAULT_BACKEND_ERROR_MESSAGE;
+
+  try {
+    const body: unknown = JSON.parse(detail);
+    if (typeof body === "object" && body !== null) {
+      const errorBody = body as Record<string, unknown>;
+      const backendMessage = [
+        errorBody.mensaje,
+        errorBody.message,
+        errorBody.detail,
+      ].find(
+        (candidate): candidate is string =>
+          typeof candidate === "string" && Boolean(candidate.trim())
+      );
+      return backendMessage?.trim() ?? DEFAULT_BACKEND_ERROR_MESSAGE;
+    }
+
+    if (typeof body === "string" && body.trim()) return body.trim();
+  } catch {
+    return detail.trim();
+  }
+
+  return detail.trim();
+}
+
 export async function backendRequest<T>(
   path: string,
   init: RequestInit = {}
@@ -219,25 +247,9 @@ export async function backendRequest<T>(
   });
 
   if (!response.ok) {
-    const detail = await response.text();
-    let message = detail;
-    if (detail) {
-      try {
-        const body: unknown = JSON.parse(detail);
-        if (typeof body === "object" && body !== null) {
-          const errorBody = body as Record<string, unknown>;
-          const backendMessage = errorBody.mensaje ?? errorBody.message ?? errorBody.detail;
-          if (typeof backendMessage === "string" && backendMessage.trim()) {
-            message = backendMessage;
-          }
-        }
-      } catch {
-        // Keep plain-text backend responses as-is.
-      }
-    }
-
+    const message = getBackendErrorMessage(await response.text());
     throw new BackendApiError(
-      message || `El servidor respondió con HTTP ${response.status}.`,
+      message,
       response.status,
       response.statusText
     );
@@ -252,8 +264,7 @@ export async function backendRequest<T>(
 
 export function getErrorMessage(error: unknown): string {
   if (error instanceof BackendApiError) {
-    const statusText = error.statusText ? ` ${error.statusText}` : "";
-    return `(${error.status}${statusText}) ${error.message}`;
+    return error.message || DEFAULT_BACKEND_ERROR_MESSAGE;
   }
   return error instanceof Error ? error.message : "No se pudo completar la solicitud.";
 }
@@ -264,7 +275,7 @@ export function getSearchEmptyResultMessage(error: unknown): string | null {
   const message = error.message
     .replace(/^\s*\(?404(?:\s+Not Found)?\)?\s*:?\s*/i, "")
     .trim();
-  if (!message || message === `El servidor respondió con HTTP ${error.status}.`) {
+  if (!message || message === DEFAULT_BACKEND_ERROR_MESSAGE) {
     return "No se encontraron resultados para los filtros seleccionados.";
   }
   return message;
