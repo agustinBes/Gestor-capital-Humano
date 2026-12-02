@@ -70,10 +70,7 @@ public class ControllerCuestionario implements IcontrollerCuestionario {
     @Override
     public ResponseEntity<cuestionarioDto> preguntaContestadas(@Valid cuestionarioDtoCreate cuestionario, @PathVariable String id) {
         Long identificador = TextoUtils.identificador(id);
-        if(cuestionario.items().size()!=propiedades.getPreguntasPorBloque()){
-            throw new BloqueCompletadoException("Se deben contestar todas las preguntas del bloque", HttpStatus.BAD_REQUEST);
-        }
-cuestionarioDto actual=service.actualizarCuestionario(cuestionario,identificador);
+        cuestionarioDto actual=service.actualizarCuestionario(cuestionario,identificador);
         return ResponseEntity.ok().body(actual);
     }
 
