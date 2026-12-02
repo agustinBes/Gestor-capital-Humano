@@ -46,7 +46,7 @@ function SeleccionarPuesto() {
   }, []);
 
   const puestoSeleccionado = puestos.find((puesto) => String(puesto.idPuesto) === puestoId);
-
+console.log("Puesto seleccionado:", puestoSeleccionado);
   const generarEvaluaciones = async () => {
     if (!puestoId || candidatos.length === 0) return;
 
@@ -85,11 +85,7 @@ function SeleccionarPuesto() {
         <h2 style={{ textAlign: "center", fontSize: "2rem" }}>Evaluar candidatos</h2>
         <p>Candidatos seleccionados: {candidatos.length}</p>
         {cargando && <p role="status">Cargando puestos...</p>}
-        {error && (
-          <FeedbackMessage variant="error">
-            No se pudo completar la operación: {error}
-          </FeedbackMessage>
-        )}
+        
 
         {!cargando && (
           <div style={{ margin: "1rem 0" }}>
@@ -130,7 +126,11 @@ function SeleccionarPuesto() {
             )}
           </>
         )}
-
+ {error && (
+          <FeedbackMessage variant="error">
+            No se pudo completar la operación: {error}
+          </FeedbackMessage>
+        )}
         <div style={{ display: "flex", justifyContent: "center", margin: "1.5rem" }}>
           <Boton
             texto={generando ? "Generando..." : "Generar cuestionarios"}
@@ -143,6 +143,8 @@ function SeleccionarPuesto() {
             No se recibieron IDs de candidatos. Volvé a seleccionarlos.
           </FeedbackMessage>
         )}
+
+       
       </section>
     </main>
   );

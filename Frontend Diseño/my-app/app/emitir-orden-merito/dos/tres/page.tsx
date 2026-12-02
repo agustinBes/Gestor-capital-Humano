@@ -7,6 +7,7 @@ import Tabla from "../../../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import {
   backendRequest,
+  getBackendErrorMessage,
   getErrorMessage,
   getSearchEmptyResultMessage,
   type EvaluacionOrdenMeritoDto,
@@ -97,7 +98,7 @@ function EvaluacionesDelPuesto() {
       );
       if (!response.ok) {
         const detail = await response.text();
-        throw new Error(detail || `Error del backend (${response.status})`);
+        throw new Error(getBackendErrorMessage(detail));
       }
 
       const archivo = new Blob([await response.blob()], { type: "application/pdf" });

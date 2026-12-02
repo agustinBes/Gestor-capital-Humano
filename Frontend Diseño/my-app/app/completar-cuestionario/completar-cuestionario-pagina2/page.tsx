@@ -91,6 +91,19 @@ function ResponderBloque() {
   );
   const bloquesCompletados =
     cuestionario?.bloques.filter((bloque) => bloque.completado).length ?? 0;
+  const respuestasCompletas = Boolean(
+    bloqueActual &&
+      bloqueActual.items.length > 0 &&
+      bloqueActual.items.every((item) => {
+        const opcionSeleccionada =
+          respuestas[item.idPregunta] ?? item.opcionSeleccionada;
+        return (
+          opcionSeleccionada !== null &&
+          opcionSeleccionada !== undefined &&
+          item.opciones.some((opcion) => opcion.fila === opcionSeleccionada)
+        );
+      })
+  );
 
   const guardarBloque = async () => {
     if (!cuestionario || !bloqueActual) return;
@@ -207,25 +220,33 @@ function ResponderBloque() {
                 <legend>{item.titulo}</legend>
                 <p>{item.pregunta}</p>
                 {item.descripcion && <p>{item.descripcion}</p>}
-                {item.opciones.map((opcion) => (
-                  <label key={opcion.fila} style={{ display: "block", margin: "0.5rem 0" }}>
-                    <input
-                      type="radio"
-                      name={`pregunta-${item.idPregunta}`}
-                      value={opcion.fila}
-                      checked={
-                        (respuestas[item.idPregunta] ?? item.opcionSeleccionada) === opcion.fila
-                      }
-                      onChange={() =>
-                        setRespuestas((actuales) => ({
-                          ...actuales,
-                          [item.idPregunta]: opcion.fila,
-                        }))
-                      }
-                    />{" "}
-                    {opcion.descripcion}
-                  </label>
-                ))}
+                <label
+                  htmlFor={`pregunta-${item.idPregunta}`}
+                  style={{ display: "block", margin: "0.5rem 0" }}
+                >
+                  Seleccioná una respuesta:
+                </label>
+                <select
+                  id={`pregunta-${item.idPregunta}`}
+                  value={respuestas[item.idPregunta] ?? item.opcionSeleccionada ?? "default"}
+                  onChange={(event) => {
+                    if (event.target.value === "default") return;
+                    setRespuestas((actuales) => ({
+                      ...actuales,
+                      [item.idPregunta]: Number(event.target.value),
+                    }));
+                  }}
+                  style={{ padding: "0.5rem", minWidth: "260px", maxWidth: "100%" }}
+                >
+                  <option value="default" disabled>
+                    Elegir una opción
+                  </option>
+                  {item.opciones.map((opcion) => (
+                    <option key={opcion.fila} value={opcion.fila}>
+                      {opcion.descripcion}
+                    </option>
+                  ))}
+                </select>
               </fieldset>
             ))}
             {errorGuardado && (
@@ -235,7 +256,7 @@ function ResponderBloque() {
               <Boton
                 texto={guardando ? "Guardando..." : "Guardar bloque"}
                 onClick={guardarBloque}
-                disabled={guardando}
+                disabled={guardando || !respuestasCompletas}
               />
             </div>
           </>

@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import Boton from "../../../../componentes/boton";
 import Tabla from "../../../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
-import { getErrorMessage, type EvaluadosDto } from "@/lib/backend-api";
+import {
+  getBackendErrorMessage,
+  getErrorMessage,
+  type EvaluadosDto,
+} from "@/lib/backend-api";
 
 const suscribirHidratacion = () => () => {};
 const obtenerEstadoCliente = () => true;
@@ -17,6 +22,7 @@ function leerEvaluados(): EvaluadosDto[] {
 }
 
 export default function EvaluarCandidatoPagina3() {
+  const router = useRouter();
   const hidratado = useSyncExternalStore(
     suscribirHidratacion,
     obtenerEstadoCliente,
@@ -25,10 +31,22 @@ export default function EvaluarCandidatoPagina3() {
   const [evaluados] = useState(leerEvaluados);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
+  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
+  const [exportado, setExportado] = useState(false);
 
   useEffect(() => {
     sessionStorage.removeItem("candidatosEvaluadosDto");
   }, []);
+
+  useEffect(() => {
+    if (evaluados.length === 0) return;
+
+    const temporizador = window.setTimeout(() => {
+      setMostrarConfirmacion(true);
+    }, 2500);
+
+    return () => window.clearTimeout(temporizador);
+  }, [evaluados.length]);
 
   const exportar = async () => {
     setCargando(true);
@@ -41,7 +59,7 @@ export default function EvaluarCandidatoPagina3() {
       });
       if (!response.ok) {
         const detail = await response.text();
-        throw new Error(detail || `Error del backend (${response.status})`);
+        throw new Error(getBackendErrorMessage(detail));
       }
 
       const archivo = await response.blob();
@@ -51,6 +69,8 @@ export default function EvaluarCandidatoPagina3() {
       enlace.download = "evaluados.csv";
       enlace.click();
       URL.revokeObjectURL(url);
+      setExportado(true);
+      setMostrarConfirmacion(false);
     } catch (errorExportacion: unknown) {
       setError(getErrorMessage(errorExportacion));
     } finally {
@@ -90,19 +110,67 @@ export default function EvaluarCandidatoPagina3() {
             No hay una respuesta DTO disponible. Generá los cuestionarios desde el paso anterior.
           </FeedbackMessage>
         )}
-        {error && (
-          <FeedbackMessage variant="error">
-            No se pudo exportar el archivo: {error}
+        {exportado && (
+          <FeedbackMessage variant="success">
+            Los candidatos se exportaron correctamente.
           </FeedbackMessage>
         )}
-        <div style={{ display: "flex", justifyContent: "center", margin: "1.5rem" }}>
-          <Boton
-            texto={cargando ? "Exportando..." : "Exportar candidatos"}
-            onClick={exportar}
-            disabled={cargando || evaluados.length === 0}
-          />
-        </div>
       </section>
+      {mostrarConfirmacion && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            display: "grid",
+            placeItems: "center",
+            padding: "1rem",
+            background: "rgba(0, 0, 0, 0.5)",
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirmar-exportacion-titulo"
+            style={{
+              width: "min(100%, 480px)",
+              border: "2px solid #1E2A1C",
+              borderRadius: "8px",
+              background: "#F5F5F5",
+              padding: "1.5rem",
+              textAlign: "center",
+            }}
+          >
+            <h2 id="confirmar-exportacion-titulo">¿Deseás exportar los candidatos?</h2>
+            <p>Se descargará un archivo CSV con los candidatos incluidos en la evaluación.</p>
+            {error && (
+              <FeedbackMessage variant="error">
+                No se pudo exportar el archivo: {error}
+              </FeedbackMessage>
+            )}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                gap: "1rem",
+                marginTop: "1.5rem",
+                flexWrap: "wrap",
+              }}
+            >
+              <Boton
+                texto={cargando ? "Exportando..." : "Sí, exportar"}
+                onClick={exportar}
+                disabled={cargando || evaluados.length === 0}
+              />
+              <Boton
+                texto="No, volver al inicio"
+                onClick={() => router.push("/")}
+                disabled={cargando}
+              />
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
