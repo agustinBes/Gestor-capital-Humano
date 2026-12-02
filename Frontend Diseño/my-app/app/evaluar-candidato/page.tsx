@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Boton from "../../componentes/boton";
+import Boton2 from "../../componentes/boton2";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
@@ -92,6 +93,20 @@ export default function EvaluarCandidato() {
     setAEvaluar((actuales) => [...actuales, ...nuevos]);
     setSeleccionados([]);
   };
+  const agregarTodos = () => {
+    const nuevos = candidatos.filter(
+      (candidato) =>
+        !aEvaluar.some((existente) => existente.id === candidato.id)
+    );
+    setAEvaluar((actuales) => [...actuales, ...nuevos]);
+    setSeleccionados([]);
+  }
+  const eliminarSeleccionados = () => {
+setAEvaluar((actuales) =>
+      actuales.filter((candidato) => seleccionados.includes(candidato.id))
+    );
+    setSeleccionados([]);
+  }
 
   const continuar = () => {
     const parametros = new URLSearchParams();
@@ -174,11 +189,18 @@ export default function EvaluarCandidato() {
                   : undefined
               }
             />
-            <div style={{ display: "flex", justifyContent: "center", gap: "1rem", margin: "1rem" }}>
-              <Boton
+            <div style={{ display: "flex",flexDirection: "row", justifyContent: "center", gap: "1rem", margin: "1rem" }}>
+              <Boton2
+                color="#5297ff"
                 texto="Agregar seleccionados"
                 onClick={agregarSeleccionados}
                 disabled={seleccionados.length === 0}
+              />
+         <Boton2
+              color= "#a647ff"
+                texto="Agregar Todos"
+                onClick={agregarTodos}
+                disabled={false}
               />
             </div>
           </>
@@ -193,12 +215,21 @@ export default function EvaluarCandidato() {
             candidato.apellido,
           ])}
         />
-        <div style={{ display: "flex", justifyContent: "center", margin: "1rem" }}>
+        <div style={{display:aEvaluar.length === 0 ? "none" : "flex",flexDirection: "row", justifyContent: "center", margin: "1rem", gap: "1rem"}}>
+        <div style={{ display: "flex",flexDirection: "row", justifyContent: "center", margin: "1rem",gap: "1rem" }}>
+          <Boton2
+            color="#ff4757"
+            texto="eliminar"
+            onClick={eliminarSeleccionados}
+            disabled={aEvaluar.length === 0}
+          />
           <Boton
             texto="Siguiente"
             onClick={continuar}
             disabled={aEvaluar.length === 0}
           />
+        
+        </div>
         </div>
       </section>
     </main>
