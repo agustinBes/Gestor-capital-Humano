@@ -5,6 +5,14 @@ import Link from "next/link";
 import InputMayus from "../../../componentes/inputMayus";
 import FeedbackMessage from "@/componentes/feedback-message";
 import { backendRequest, getErrorMessage } from "@/lib/backend-api";
+import { playAlertSmooth, preloadAlertAudio } from '../../../componentes/alerta-auditiva';
+
+const fieldErrorStyle = {
+  margin: "0.35rem 0 0",
+  color: "#B91C1C",
+  fontSize: "0.875rem",
+  fontWeight: 700,
+};
 
 export default function CompletarCuestionario() {
   const [competencia, setCompetencia] = useState("");
@@ -22,7 +30,8 @@ export default function CompletarCuestionario() {
     descripcion: "",
   });
 
-  const [errores, setErrores] = useState([]);
+  const [errores, setErrores] = useState({});
+  const [errorSolicitud, setErrorSolicitud] = useState("");
   const [paddingArriba, setPaddingArriba] = useState("12rem");
   const [guardando, setGuardando] = useState(false);
   const [preguntaCreada, setPreguntaCreada] = useState(null);
@@ -32,9 +41,13 @@ export default function CompletarCuestionario() {
   const factoresDeCompetencia = factores.filter(
     (item) => String(item.competencia.id) === competencia
   );
+  const respuestaSeleccionada = opcionesRespuesta.find(
+    (item) => String(item.id) === opcionRespuesta
+  );
 
   useEffect(() => {
     let activo = true;
+    preloadAlertAudio();
     Promise.all([
       backendRequest("/factores/lista"),
       backendRequest("/opciones-de-respuesta/lista"),
@@ -76,72 +89,79 @@ export default function CompletarCuestionario() {
       ...prev,
       [campo]: valorEnMayusculas,
     }));
+    setErrores((actuales) => ({ ...actuales, [campo]: "" }));
+    setErrorSolicitud("");
   };
 
   const handleAceptar = async () => {
-    const omisiones = [];
+    const nuevosErrores = {};
 
     if (!competencia.trim()) {
-      omisiones.push("Falta seleccionar Competencia.");
+      nuevosErrores.competencia = "Falta seleccionar Competencia.";
     }
     if (!factor.trim()) {
-      omisiones.push("Falta seleccionar Factor.");
+      nuevosErrores.factor = "Falta seleccionar Factor.";
     }
     if (!opcionRespuesta.trim()) {
-      omisiones.push("Falta seleccionar Opcion de Respuesta.");
+      nuevosErrores.opcionRespuesta = "Falta seleccionar Opción de Respuesta.";
     }
     if (!formData.nombrePregunta.trim()) {
-      omisiones.push("Falta ingresar Nombre de pregunta.");
+      nuevosErrores.nombrePregunta = "Falta ingresar Nombre de pregunta.";
+    } else if (formData.nombrePregunta.length > 80) {
+      nuevosErrores.nombrePregunta = "El nombre de pregunta no puede superar 80 caracteres.";
     }
     if (!formData.pregunta.trim()) {
-      omisiones.push("Falta ingresar Pregunta.");
-    }
-    if (formData.nombrePregunta.length > 80) {
-      omisiones.push("El nombre de pregunta no puede superar 80 caracteres.");
-    }
-    if (formData.pregunta.length > 150) {
-      omisiones.push("La pregunta no puede superar 150 caracteres.");
+      nuevosErrores.pregunta = "Falta ingresar Pregunta.";
+    } else if (formData.pregunta.length > 150) {
+      nuevosErrores.pregunta = "La pregunta no puede superar 150 caracteres.";
     }
     if (formData.descripcion.length > 300) {
-      omisiones.push("La descripción no puede superar 300 caracteres.");
+      nuevosErrores.descripcion = "La descripción no puede superar 300 caracteres.";
     }
-    if (omisiones.length > 0) {
-      setErrores(omisiones);
+    if (Object.keys(nuevosErrores).length > 0) {
+      setErrores(nuevosErrores);
+      setErrorSolicitud("");
+      playAlertSmooth();
       return;
     }
 
-    const respuestaSeleccionada = opcionesRespuesta.find(
-      (item) => String(item.id) === opcionRespuesta
-    );
     if (!respuestaSeleccionada || respuestaSeleccionada.opciones.length < 2) {
-      setErrores(["La opción seleccionada no tiene las opciones requeridas por el backend."]);
+      setErrores({
+        opcionRespuesta: "La opción seleccionada no tiene las opciones requeridas por el backend.",
+      });
+      playAlertSmooth();
       return;
     }
 
-    const ponderacionesIncompletas = respuestaSeleccionada.opciones.some(
-      (opcion) => ponderaciones[opcion.fila]?.trim() === ""
-    );
     const valoresPonderacion = respuestaSeleccionada.opciones.map((opcion) =>
       Number(ponderaciones[opcion.fila])
     );
-    if (
-      ponderacionesIncompletas ||
-      valoresPonderacion.some(
-        (valor, index) =>
-          ponderaciones[respuestaSeleccionada.opciones[index].fila] === undefined ||
-          !Number.isInteger(valor) ||
-          valor < 0
-      )
-    ) {
-      setErrores(["Ingresá una ponderación entera no negativa para cada opción de respuesta."]);
+    respuestaSeleccionada.opciones.forEach((opcion, index) => {
+      const valorIngresado = ponderaciones[opcion.fila];
+      const valor = valoresPonderacion[index];
+      if (
+        valorIngresado === undefined ||
+        valorIngresado.trim() === "" ||
+        !Number.isInteger(valor) ||
+        valor < 0
+      ) {
+        nuevosErrores[`ponderacion-${opcion.fila}`] =
+          "Ingresá una ponderación entera no negativa.";
+      }
+    });
+    if (Object.keys(nuevosErrores).length > 0) {
+      setErrores(nuevosErrores);
+      playAlertSmooth();
       return;
     }
     if (valoresPonderacion.reduce((total, valor) => total + valor, 0) !== 10) {
-      setErrores(["La suma de las ponderaciones debe ser 10."]);
+      setErrores({ ponderaciones: "La suma de las ponderaciones debe ser 10." });
+      playAlertSmooth();
       return;
     }
 
-    setErrores([]);
+    setErrores({});
+    setErrorSolicitud("");
     setGuardando(true);
     try {
       const resultado = await backendRequest("/gestionar-preguntas/new", {
@@ -158,7 +178,8 @@ export default function CompletarCuestionario() {
       });
       setPreguntaCreada(resultado);
     } catch (errorSolicitud) {
-      setErrores([getErrorMessage(errorSolicitud)]);
+      setErrorSolicitud(getErrorMessage(errorSolicitud));
+      playAlertSmooth();
     } finally {
       setGuardando(false);
     }
@@ -170,6 +191,8 @@ export default function CompletarCuestionario() {
     setOpcionRespuesta("");
     setPonderaciones({});
     setFormData({ nombrePregunta: "", pregunta: "", descripcion: "" });
+    setErrores({});
+    setErrorSolicitud("");
     setPreguntaCreada(null);
   };
 
@@ -226,56 +249,78 @@ export default function CompletarCuestionario() {
           <form onSubmit={(e) => e.preventDefault()}>
             <ul className="form-field-list">
               <li>
-                <label>
-                  Competencia:
-                  <select
+                <label htmlFor="competencia">Competencia:</label>
+                <select
+                  id="competencia"
                     value={competencia}
                     onChange={(event) => {
                       setCompetencia(event.target.value);
                       setFactor("");
+                      setErrores((actuales) => ({
+                        ...actuales,
+                        competencia: "",
+                        factor: "",
+                      }));
+                      setErrorSolicitud("");
                     }}
                     required
+                    aria-invalid={Boolean(errores.competencia)}
+                    aria-describedby={errores.competencia ? "error-competencia" : undefined}
                   >
                     <option value="">Seleccionar competencia</option>
                     {competencias.map((item) => (
                       <option key={item.id} value={item.id}>{item.nombre}</option>
                     ))}
-                  </select>
-                </label>
+                </select>
+                {errores.competencia && <p id="error-competencia" role="alert" style={fieldErrorStyle}>{errores.competencia}</p>}
               </li>
               <li>
-                <label>
-                  Factor:
-                  <select
+                <label htmlFor="factor">Factor:</label>
+                <select
+                  id="factor"
                     value={factor}
-                    onChange={(event) => setFactor(event.target.value)}
+                    onChange={(event) => {
+                      setFactor(event.target.value);
+                      setErrores((actuales) => ({ ...actuales, factor: "" }));
+                      setErrorSolicitud("");
+                    }}
                     required
                     disabled={!competencia}
+                    aria-invalid={Boolean(errores.factor)}
+                    aria-describedby={errores.factor ? "error-factor" : undefined}
                   >
                     <option value="">Seleccionar factor</option>
                     {factoresDeCompetencia.map((item) => (
                       <option key={item.id} value={item.id}>{item.nombre}</option>
                     ))}
-                  </select>
-                </label>
+                </select>
+                {errores.factor && <p id="error-factor" role="alert" style={fieldErrorStyle}>{errores.factor}</p>}
               </li>
               <li>
-                <label>
-                  Opción de respuesta:
-                  <select
+                <label htmlFor="opcion-respuesta">Opción de respuesta:</label>
+                <select
+                  id="opcion-respuesta"
                     value={opcionRespuesta}
                     onChange={(event) => {
                       setOpcionRespuesta(event.target.value);
                       setPonderaciones({});
+                      setErrores((actuales) => ({
+                        ...actuales,
+                        opcionRespuesta: "",
+                        ponderaciones: "",
+                      }));
+                      setErrorSolicitud("");
                     }}
                     required
+                    aria-invalid={Boolean(errores.opcionRespuesta)}
+                    aria-describedby={errores.opcionRespuesta ? "error-opcion-respuesta" : undefined}
                   >
                     <option value="">Seleccionar opciones</option>
                     {opcionesRespuesta.map((item) => (
                       <option key={item.id} value={item.id}>{item.nombre}</option>
                     ))}
-                  </select>
-                </label>
+                </select>
+                {errores.opcionRespuesta && <p id="error-opcion-respuesta" role="alert" style={fieldErrorStyle}>{errores.opcionRespuesta}</p>}
               </li>
               <li>
                 <InputMayus
@@ -283,22 +328,30 @@ export default function CompletarCuestionario() {
                   placeholder="Nombre de pregunta"
                   value={formData.nombrePregunta}
                   onChange={handleChange("nombrePregunta")}
+                  id="nombre-pregunta"
+                  ariaInvalid={Boolean(errores.nombrePregunta)}
+                  ariaDescribedby={errores.nombrePregunta ? "error-nombre-pregunta" : undefined}
                 />
+                {errores.nombrePregunta && <p id="error-nombre-pregunta" role="alert" style={fieldErrorStyle}>{errores.nombrePregunta}</p>}
               </li>
               <li>
-                <label>
-                  Pregunta:
-                  <textarea
+                <label htmlFor="pregunta">Pregunta:</label>
+                <textarea
+                  id="pregunta"
                     placeholder="Pregunta"
                     value={formData.pregunta}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setFormData((actual) => ({
                         ...actual,
                         pregunta: event.target.value,
-                      }))
-                    }
+                      }));
+                      setErrores((actuales) => ({ ...actuales, pregunta: "" }));
+                      setErrorSolicitud("");
+                    }}
                     maxLength={150}
                     required
+                    aria-invalid={Boolean(errores.pregunta)}
+                    aria-describedby={errores.pregunta ? "error-pregunta" : undefined}
                     rows={3}
                     style={{
                       width: "100%",
@@ -308,22 +361,26 @@ export default function CompletarCuestionario() {
                       background: "#E0E4D3",
                     }}
                   />
-                </label>
+                {errores.pregunta && <p id="error-pregunta" role="alert" style={fieldErrorStyle}>{errores.pregunta}</p>}
               </li>
               <li>
-                <label>
-                  Descripción (opcional):
-                  <textarea
+                <label htmlFor="descripcion">Descripción (opcional):</label>
+                <textarea
+                  id="descripcion"
                     placeholder="Descripción (hasta 300 caracteres)"
                     value={formData.descripcion}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setFormData((actual) => ({
                         ...actual,
                         descripcion: event.target.value,
-                      }))
-                    }
+                      }));
+                      setErrores((actuales) => ({ ...actuales, descripcion: "" }));
+                      setErrorSolicitud("");
+                    }}
                     maxLength={300}
                     rows={3}
+                    aria-invalid={Boolean(errores.descripcion)}
+                    aria-describedby={errores.descripcion ? "error-descripcion" : undefined}
                     style={{
                       width: "100%",
                       padding: "0.55rem",
@@ -332,33 +389,78 @@ export default function CompletarCuestionario() {
                       background: "#E0E4D3",
                     }}
                   />
-                </label>
+                {errores.descripcion && <p id="error-descripcion" role="alert" style={fieldErrorStyle}>{errores.descripcion}</p>}
               </li>
             </ul>
-            <ul className="form-option-list" style={{ marginTop: "1rem" }}>
-              {opcionesRespuesta
-                .find((item) => String(item.id) === opcionRespuesta)
-                ?.opciones.map((opcion) => (
-                  <li key={opcion.fila}>
-                    <label>
-                      Ponderación para “{opcion.descripcion}”:
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={ponderaciones[opcion.fila] ?? ""}
-                        onChange={(event) =>
-                          setPonderaciones((actuales) => ({
-                            ...actuales,
-                            [opcion.fila]: event.target.value,
-                          }))
-                        }
-                        required
-                      />
-                    </label>
-                  </li>
-                ))}
-            </ul>
+            {respuestaSeleccionada?.opciones.length > 0 && (
+              <div style={{ marginTop: "1rem", width: "100%" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead>
+                    <tr>
+                      <th scope="col" style={{ padding: "0.65rem", border: "1px solid #1D4ED8", background: "#1D4ED8", color: "#FFFFFF", textAlign: "left" }}>
+                        Descripción de la opción
+                      </th>
+                      <th scope="col" style={{ padding: "0.65rem", border: "1px solid #1D4ED8", background: "#1D4ED8", color: "#FFFFFF", textAlign: "left" }}>
+                        Ponderación
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {respuestaSeleccionada.opciones.map((opcion) => {
+                        const errorPonderacion = errores[`ponderacion-${opcion.fila}`];
+                        return (
+                          <tr key={opcion.fila}>
+                            <td style={{ padding: "0.65rem", border: "1px solid #A8B39F" }}>
+                              {opcion.descripcion}
+                            </td>
+                            <td style={{ padding: "0.65rem", border: "1px solid #A8B39F" }}>
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                aria-label={`Ponderación para ${opcion.descripcion}`}
+                                value={ponderaciones[opcion.fila] ?? ""}
+                                onChange={(event) => {
+                                  setPonderaciones((actuales) => ({
+                                    ...actuales,
+                                    [opcion.fila]: event.target.value,
+                                  }));
+                                  setErrores((actuales) => ({
+                                    ...actuales,
+                                    [`ponderacion-${opcion.fila}`]: "",
+                                    ponderaciones: "",
+                                  }));
+                                  setErrorSolicitud("");
+                                }}
+                                required
+                                aria-invalid={Boolean(errorPonderacion || errores.ponderaciones)}
+                                aria-describedby={
+                                  errorPonderacion
+                                    ? `error-ponderacion-${opcion.fila}`
+                                    : errores.ponderaciones
+                                      ? "error-ponderaciones"
+                                      : undefined
+                                }
+                                style={{ boxSizing: "border-box", width: "100%", padding: "0.55rem" }}
+                              />
+                              {errorPonderacion && (
+                                <p id={`error-ponderacion-${opcion.fila}`} role="alert" style={fieldErrorStyle}>
+                                  {errorPonderacion}
+                                </p>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+                {errores.ponderaciones && (
+                  <p id="error-ponderaciones" role="alert" style={fieldErrorStyle}>
+                    {errores.ponderaciones}
+                  </p>
+                )}
+              </div>
+            )}
           </form>
 
           {/* Tres botones */}
@@ -402,12 +504,9 @@ export default function CompletarCuestionario() {
             </FeedbackMessage>
           )}
 
-          {/* Mensaje de error en texto plano, color rojo y pequeño borde debajo de los tres botones */}
-          {errores.length > 0 && (
+          {errorSolicitud && (
             <FeedbackMessage variant="error">
-              {errores.map((error, index) => (
-                <div key={index}>{error}</div>
-              ))}
+              No se pudo crear la pregunta: {errorSolicitud}
             </FeedbackMessage>
           )}
         </div>

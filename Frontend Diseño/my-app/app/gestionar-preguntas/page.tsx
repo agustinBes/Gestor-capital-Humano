@@ -5,15 +5,24 @@ import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import Link from "next/dist/client/link";
+import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiva";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
   getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
+  type OpcionRespuestaDto,
   type PreguntaDto,
   type PreguntaDtoCreate,
 } from "@/lib/backend-api";
+
+const fieldErrorStyle = {
+  margin: "0.35rem 0 0",
+  color: "#B91C1C",
+  fontSize: "0.875rem",
+  fontWeight: 700,
+};
 
 export default function EvaluarCandidato() {
   const [nombrePregunta, setNombrePregunta] = useState("");
@@ -29,14 +38,27 @@ export default function EvaluarCandidato() {
 
   const [seleccionados, setSeleccionados] = useState<number[]>([]);
   const [preguntaEnEdicion, setPreguntaEnEdicion] = useState<PreguntaDto | null>(null);
+  const [opcionesRespuestaEdicion, setOpcionesRespuestaEdicion] = useState<OpcionRespuestaDto[]>([]);
+  const [cargandoOpcionesRespuestaEdicion, setCargandoOpcionesRespuestaEdicion] = useState(true);
+  const [errorCatalogoOpcionesEdicion, setErrorCatalogoOpcionesEdicion] = useState("");
   const [formularioEdicion, setFormularioEdicion] = useState({
     titulo: "",
     pregunta: "",
     descripcion: "",
+    idOpcionRespuesta: "",
     ponderaciones: {} as Record<number, string>,
   });
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
-  const [errorEdicion, setErrorEdicion] = useState("");
+  const [erroresEdicion, setErroresEdicion] = useState<Record<string, string>>({});
+  const [errorSolicitudEdicion, setErrorSolicitudEdicion] = useState("");
+  const respuestaSeleccionadaEdicion = opcionesRespuestaEdicion.find(
+    (respuesta) => String(respuesta.id) === formularioEdicion.idOpcionRespuesta
+  ) ?? (
+    preguntaEnEdicion &&
+    String(preguntaEnEdicion.respuesta.id) === formularioEdicion.idOpcionRespuesta
+      ? preguntaEnEdicion.respuesta
+      : undefined
+  );
 
   const seleccionDeFilas = (index: number) => {
     if (seleccionados[0] === index) {
@@ -135,7 +157,9 @@ export default function EvaluarCandidato() {
     const ponderaciones = Object.fromEntries(
       pregunta.respuesta.opciones.map((opcion) => {
         const ponderacion = pregunta.ponderaciones.find(
-          (actual) => actual.opcion === opcion.fila
+          (actual) =>
+            actual.idOpcionRespuesta === pregunta.respuesta.id &&
+            actual.opcion === opcion.fila
         );
         return [opcion.fila, String(ponderacion?.puntaje ?? "")];
       })
@@ -144,10 +168,12 @@ export default function EvaluarCandidato() {
       titulo: pregunta.nombre,
       pregunta: pregunta.pregunta,
       descripcion: pregunta.descripcion ?? "",
+      idOpcionRespuesta: String(pregunta.respuesta.id),
       ponderaciones,
     });
     setPreguntaEnEdicion(pregunta);
-    setErrorEdicion("");
+    setErroresEdicion({});
+    setErrorSolicitudEdicion("");
   };
 
   const guardarModificacionPregunta = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -157,26 +183,64 @@ export default function EvaluarCandidato() {
     const titulo = formularioEdicion.titulo.trim();
     const textoPregunta = formularioEdicion.pregunta.trim();
     const descripcion = formularioEdicion.descripcion.trim();
-    if (!titulo || titulo.length > 80 || !textoPregunta || textoPregunta.length > 150 || descripcion.length > 300) {
-      setErrorEdicion("Revisá los campos: título hasta 80, pregunta hasta 150 y descripción hasta 300 caracteres.");
+    const respuestaSeleccionada = respuestaSeleccionadaEdicion;
+    if (!respuestaSeleccionada || respuestaSeleccionada.opciones.length < 2) {
+      setErroresEdicion({
+        opcionRespuesta: respuestaSeleccionada
+          ? "La opción de respuesta seleccionada debe tener al menos dos opciones."
+          : "Seleccioná una opción de respuesta.",
+      });
+      setErrorSolicitudEdicion("");
+      playAlertSmooth();
       return;
     }
 
-    const opciones = preguntaEnEdicion.respuesta.opciones;
+    const nuevosErrores: Record<string, string> = {};
+    if (!titulo) {
+      nuevosErrores.titulo = "Falta ingresar el título.";
+    } else if (titulo.length > 80) {
+      nuevosErrores.titulo = "El título no puede superar 80 caracteres.";
+    }
+    if (!textoPregunta) {
+      nuevosErrores.pregunta = "Falta ingresar la pregunta.";
+    } else if (textoPregunta.length > 150) {
+      nuevosErrores.pregunta = "La pregunta no puede superar 150 caracteres.";
+    }
+    if (descripcion.length > 300) {
+      nuevosErrores.descripcion = "La descripción no puede superar 300 caracteres.";
+    }
+    if (Object.keys(nuevosErrores).length > 0) {
+      setErroresEdicion(nuevosErrores);
+      setErrorSolicitudEdicion("");
+      playAlertSmooth();
+      return;
+    }
+
+    const opciones = respuestaSeleccionada.opciones;
     const valoresPonderacion = opciones.map((opcion) =>
       Number(formularioEdicion.ponderaciones[opcion.fila])
     );
-    if (
-      valoresPonderacion.some(
-        (valor, index) =>
-          formularioEdicion.ponderaciones[opciones[index].fila] === undefined ||
-          formularioEdicion.ponderaciones[opciones[index].fila].trim() === "" ||
-          !Number.isInteger(valor) ||
-          valor < 0
-      ) ||
-      valoresPonderacion.reduce((total, valor) => total + valor, 0) !== 10
-    ) {
-      setErrorEdicion("Ingresá una ponderación entera no negativa para cada opción; la suma debe ser 10.");
+    opciones.forEach((opcion, index) => {
+      const entrada = formularioEdicion.ponderaciones[opcion.fila];
+      const valor = valoresPonderacion[index];
+      if (
+        entrada === undefined ||
+        entrada.trim() === "" ||
+        !Number.isInteger(valor) ||
+        valor < 0
+      ) {
+        nuevosErrores[`ponderacion-${opcion.fila}`] =
+          "Ingresá una ponderación entera no negativa.";
+      }
+    });
+    if (Object.keys(nuevosErrores).length > 0) {
+      setErroresEdicion(nuevosErrores);
+      playAlertSmooth();
+      return;
+    }
+    if (valoresPonderacion.reduce((total, valor) => total + valor, 0) !== 10) {
+      setErroresEdicion({ ponderaciones: "La suma de las ponderaciones debe ser 10." });
+      playAlertSmooth();
       return;
     }
 
@@ -185,12 +249,13 @@ export default function EvaluarCandidato() {
       titulo,
       pregunta: textoPregunta,
       descripcion,
-      id_opcionRespuesta: preguntaEnEdicion.respuesta.id,
+      id_opcionRespuesta: respuestaSeleccionada.id,
       ponderaciones: valoresPonderacion,
     };
 
     setGuardandoEdicion(true);
-    setErrorEdicion("");
+    setErroresEdicion({});
+    setErrorSolicitudEdicion("");
     try {
       const actualizada = await backendRequest<PreguntaDto>(
         `/gestionar-preguntas/update/${encodeURIComponent(String(preguntaEnEdicion.id))}`,
@@ -206,13 +271,27 @@ export default function EvaluarCandidato() {
       setSeleccionados([]);
       setPreguntaEnEdicion(null);
     } catch (errorSolicitud: unknown) {
-      setErrorEdicion(getErrorMessage(errorSolicitud));
+      setErrorSolicitudEdicion(getErrorMessage(errorSolicitud));
+      playAlertSmooth();
     } finally {
       setGuardandoEdicion(false);
     }
   };
 
   useEffect(() => {
+    preloadAlertAudio();
+    let activo = true;
+    backendRequest<OpcionRespuestaDto[]>("/opciones-de-respuesta/lista")
+      .then((resultado) => {
+        if (activo) setOpcionesRespuestaEdicion(resultado);
+      })
+      .catch((errorSolicitud: unknown) => {
+        if (activo) setErrorCatalogoOpcionesEdicion(getErrorMessage(errorSolicitud));
+      })
+      .finally(() => {
+        if (activo) setCargandoOpcionesRespuestaEdicion(false);
+      });
+
     const ajustarPadding = () => {
       if (window.innerWidth < 1400) {
         setPaddingArriba("4rem");
@@ -222,7 +301,10 @@ export default function EvaluarCandidato() {
     };
     ajustarPadding();
     window.addEventListener("resize", ajustarPadding);
-    return () => window.removeEventListener("resize", ajustarPadding);
+    return () => {
+      activo = false;
+      window.removeEventListener("resize", ajustarPadding);
+    };
   }, []);
 
   return (
@@ -412,78 +494,252 @@ export default function EvaluarCandidato() {
               Competencia: {preguntaEnEdicion.factor.competencia.nombre} — Factor:{" "}
               {preguntaEnEdicion.factor.nombre}. Estas asociaciones no se pueden modificar.
             </p>
-            <p>Configuración de respuesta: {preguntaEnEdicion.respuesta.nombre}</p>
-            <form onSubmit={guardarModificacionPregunta}>
-              <label style={{ display: "block", margin: "0.75rem 0" }}>
-                Título
+            <p>Opción de respuesta actual: {preguntaEnEdicion.respuesta.nombre}</p>
+            <form onSubmit={guardarModificacionPregunta} noValidate>
+              <div style={{ margin: "0.75rem 0" }}>
+                <label htmlFor="respuesta-edicion" style={{ display: "block" }}>
+                  Opción de respuesta
+                </label>
+                <select
+                  id="respuesta-edicion"
+                  value={formularioEdicion.idOpcionRespuesta}
+                  onChange={(event) => {
+                    const idOpcionRespuesta = event.target.value;
+                    const respuesta = opcionesRespuestaEdicion.find(
+                      (opcion) => String(opcion.id) === idOpcionRespuesta
+                    ) ?? (
+                      String(preguntaEnEdicion.respuesta.id) === idOpcionRespuesta
+                        ? preguntaEnEdicion.respuesta
+                        : undefined
+                    );
+                    setFormularioEdicion((actual) => ({
+                      ...actual,
+                      idOpcionRespuesta,
+                      ponderaciones: Object.fromEntries(
+                        (respuesta?.opciones ?? []).map((opcion) => [opcion.fila, ""])
+                      ),
+                    }));
+                    setErroresEdicion((actuales) =>
+                      Object.fromEntries(
+                        Object.entries(actuales).filter(
+                          ([campo]) =>
+                            campo !== "opcionRespuesta" &&
+                            campo !== "ponderaciones" &&
+                            !campo.startsWith("ponderacion-")
+                        )
+                      )
+                    );
+                    setErrorSolicitudEdicion("");
+                  }}
+                  disabled={
+                    cargandoOpcionesRespuestaEdicion ||
+                    Boolean(errorCatalogoOpcionesEdicion)
+                  }
+                  required
+                  aria-invalid={Boolean(erroresEdicion.opcionRespuesta)}
+                  aria-describedby={
+                    erroresEdicion.opcionRespuesta
+                      ? "error-opcion-respuesta-edicion"
+                      : undefined
+                  }
+                  style={{ width: "100%", padding: "0.6rem" }}
+                >
+                  <option value="">Seleccionar opción de respuesta</option>
+                  {preguntaEnEdicion &&
+                    !opcionesRespuestaEdicion.some(
+                      (opcion) => opcion.id === preguntaEnEdicion.respuesta.id
+                    ) && (
+                      <option value={preguntaEnEdicion.respuesta.id}>
+                        {preguntaEnEdicion.respuesta.nombre}
+                      </option>
+                    )}
+                  {opcionesRespuestaEdicion.map((opcion) => (
+                    <option key={opcion.id} value={opcion.id}>
+                      {opcion.nombre}
+                    </option>
+                  ))}
+                </select>
+                {cargandoOpcionesRespuestaEdicion && (
+                  <p role="status" style={{ margin: "0.35rem 0 0" }}>
+                    Cargando opciones de respuesta...
+                  </p>
+                )}
+                {errorCatalogoOpcionesEdicion && (
+                  <FeedbackMessage variant="error">
+                    No se pudieron cargar las opciones de respuesta: {errorCatalogoOpcionesEdicion}
+                  </FeedbackMessage>
+                )}
+                {erroresEdicion.opcionRespuesta && (
+                  <p
+                    id="error-opcion-respuesta-edicion"
+                    role="alert"
+                    style={fieldErrorStyle}
+                  >
+                    {erroresEdicion.opcionRespuesta}
+                  </p>
+                )}
+              </div>
+              <div style={{ margin: "0.75rem 0" }}>
+                <label htmlFor="titulo-edicion" style={{ display: "block" }}>
+                  Título
+                </label>
                 <input
+                  id="titulo-edicion"
                   value={formularioEdicion.titulo}
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setFormularioEdicion((actual) => ({
                       ...actual,
                       titulo: event.target.value,
-                    }))
-                  }
+                    }));
+                    setErroresEdicion((actuales) => ({ ...actuales, titulo: "" }));
+                    setErrorSolicitudEdicion("");
+                  }}
                   maxLength={80}
                   required
+                  aria-invalid={Boolean(erroresEdicion.titulo)}
+                  aria-describedby={erroresEdicion.titulo ? "error-titulo-edicion" : undefined}
                   style={{ width: "100%", padding: "0.6rem" }}
                 />
-              </label>
-              <label style={{ display: "block", margin: "0.75rem 0" }}>
-                Pregunta
+                {erroresEdicion.titulo && (
+                  <p id="error-titulo-edicion" role="alert" style={fieldErrorStyle}>
+                    {erroresEdicion.titulo}
+                  </p>
+                )}
+              </div>
+              <div style={{ margin: "0.75rem 0" }}>
+                <label htmlFor="pregunta-edicion" style={{ display: "block" }}>
+                  Pregunta
+                </label>
                 <textarea
+                  id="pregunta-edicion"
                   value={formularioEdicion.pregunta}
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setFormularioEdicion((actual) => ({
                       ...actual,
                       pregunta: event.target.value,
-                    }))
-                  }
+                    }));
+                    setErroresEdicion((actuales) => ({ ...actuales, pregunta: "" }));
+                    setErrorSolicitudEdicion("");
+                  }}
                   maxLength={150}
                   required
+                  aria-invalid={Boolean(erroresEdicion.pregunta)}
+                  aria-describedby={erroresEdicion.pregunta ? "error-pregunta-edicion" : undefined}
                   rows={3}
                   style={{ width: "100%", padding: "0.6rem" }}
                 />
-              </label>
-              <label style={{ display: "block", margin: "0.75rem 0" }}>
-                Descripción (opcional)
+                {erroresEdicion.pregunta && (
+                  <p id="error-pregunta-edicion" role="alert" style={fieldErrorStyle}>
+                    {erroresEdicion.pregunta}
+                  </p>
+                )}
+              </div>
+              <div style={{ margin: "0.75rem 0" }}>
+                <label htmlFor="descripcion-edicion" style={{ display: "block" }}>
+                  Descripción (opcional)
+                </label>
                 <textarea
+                  id="descripcion-edicion"
                   value={formularioEdicion.descripcion}
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setFormularioEdicion((actual) => ({
                       ...actual,
                       descripcion: event.target.value,
-                    }))
-                  }
+                    }));
+                    setErroresEdicion((actuales) => ({ ...actuales, descripcion: "" }));
+                    setErrorSolicitudEdicion("");
+                  }}
                   maxLength={300}
                   rows={3}
+                  aria-invalid={Boolean(erroresEdicion.descripcion)}
+                  aria-describedby={erroresEdicion.descripcion ? "error-descripcion-edicion" : undefined}
                   style={{ width: "100%", padding: "0.6rem" }}
                 />
-              </label>
+                {erroresEdicion.descripcion && (
+                  <p id="error-descripcion-edicion" role="alert" style={fieldErrorStyle}>
+                    {erroresEdicion.descripcion}
+                  </p>
+                )}
+              </div>
               <h3>Ponderaciones de las opciones</h3>
-              {preguntaEnEdicion.respuesta.opciones.map((opcion) => (
-                <label key={opcion.fila} style={{ display: "block", margin: "0.75rem 0" }}>
-                  {opcion.descripcion}
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={formularioEdicion.ponderaciones[opcion.fila] ?? ""}
-                    onChange={(event) =>
-                      setFormularioEdicion((actual) => ({
-                        ...actual,
-                        ponderaciones: {
-                          ...actual.ponderaciones,
-                          [opcion.fila]: event.target.value,
-                        },
-                      }))
-                    }
-                    required
-                    style={{ display: "block", width: "100%", padding: "0.6rem" }}
-                  />
-                </label>
-              ))}
-              {errorEdicion && <FeedbackMessage variant="error">{errorEdicion}</FeedbackMessage>}
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ padding: "0.65rem", border: "1px solid #1D4ED8", background: "#1D4ED8", color: "#FFFFFF", textAlign: "left" }}>
+                      Descripción de la opción
+                    </th>
+                    <th scope="col" style={{ padding: "0.65rem", border: "1px solid #1D4ED8", background: "#1D4ED8", color: "#FFFFFF", textAlign: "left" }}>
+                      Ponderación
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {respuestaSeleccionadaEdicion?.opciones.map((opcion) => {
+                    const errorPonderacion = erroresEdicion[`ponderacion-${opcion.fila}`];
+                    return (
+                      <tr key={opcion.fila}>
+                        <td style={{ padding: "0.65rem", border: "1px solid #A8B39F" }}>
+                          {opcion.descripcion}
+                        </td>
+                        <td style={{ padding: "0.65rem", border: "1px solid #A8B39F" }}>
+                          <input
+                            id={`ponderacion-edicion-${opcion.fila}`}
+                            type="number"
+                            min="0"
+                            step="1"
+                            aria-label={`Ponderación para ${opcion.descripcion}`}
+                            value={formularioEdicion.ponderaciones[opcion.fila] ?? ""}
+                            onChange={(event) => {
+                              setFormularioEdicion((actual) => ({
+                                ...actual,
+                                ponderaciones: {
+                                  ...actual.ponderaciones,
+                                  [opcion.fila]: event.target.value,
+                                },
+                              }));
+                              setErroresEdicion((actuales) => ({
+                                ...actuales,
+                                [`ponderacion-${opcion.fila}`]: "",
+                                ponderaciones: "",
+                              }));
+                              setErrorSolicitudEdicion("");
+                            }}
+                            required
+                            aria-invalid={Boolean(errorPonderacion || erroresEdicion.ponderaciones)}
+                            aria-describedby={
+                              errorPonderacion
+                                ? `error-ponderacion-edicion-${opcion.fila}`
+                                : erroresEdicion.ponderaciones
+                                  ? "error-ponderaciones-edicion"
+                                  : undefined
+                            }
+                            style={{ boxSizing: "border-box", width: "100%", padding: "0.55rem" }}
+                          />
+                          {errorPonderacion && (
+                            <p
+                              id={`error-ponderacion-edicion-${opcion.fila}`}
+                              role="alert"
+                              style={fieldErrorStyle}
+                            >
+                              {errorPonderacion}
+                            </p>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {erroresEdicion.ponderaciones && (
+                <p id="error-ponderaciones-edicion" role="alert" style={fieldErrorStyle}>
+                  {erroresEdicion.ponderaciones}
+                </p>
+              )}
+              {errorSolicitudEdicion && (
+                <FeedbackMessage variant="error">
+                  No se pudieron guardar los cambios: {errorSolicitudEdicion}
+                </FeedbackMessage>
+              )}
               <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", marginTop: "1rem" }}>
                 <Boton
                   texto={guardandoEdicion ? "Guardando..." : "Guardar cambios"}
