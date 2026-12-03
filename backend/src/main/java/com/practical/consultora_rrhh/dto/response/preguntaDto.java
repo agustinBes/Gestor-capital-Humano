@@ -1,5 +1,10 @@
 package com.practical.consultora_rrhh.dto.response;
 
+import com.practical.consultora_rrhh.dto.request.preguntaDtoCreate;
+import com.practical.consultora_rrhh.dto.request.preguntaDtoCreateIa;
+import com.practical.consultora_rrhh.modelo.clases.Factor;
+import com.practical.consultora_rrhh.modelo.clases.OpcionRespuesta;
+import com.practical.consultora_rrhh.modelo.clases.Ponderacion;
 import com.practical.consultora_rrhh.modelo.clases.Pregunta;
 
 import java.util.List;
@@ -32,5 +37,20 @@ public record preguntaDto(
                         .toList()
                 );
     }
+    public preguntaDto(preguntaDtoCreateIa dto, OpcionRespuesta o, Factor f, List<Ponderacion> p)
+    {
+        this(
+                null,
+                dto.titulo(),
+                dto.pregunta(),
+                dto.descripcion(),
+                new opcionRespuestaDto(o),
+                new factorDto(f),
+                p.stream().
+                        map(ponderacionDto::new)
+                        .toList()
 
+        );
+
+    }
 }
