@@ -11,6 +11,7 @@ import {
   type BloqueDto,
   type CuestionarioDto,
 } from "@/lib/backend-api";
+import Boton2 from "@/componentes/boton2";
 
 function ResponderBloque() {
   const router = useRouter();
@@ -22,7 +23,7 @@ function ResponderBloque() {
     error: string;
     ready: boolean;
   }>({ id: "", cuestionario: null, error: "", ready: false });
-  const [respuestas, setRespuestas] = useState<Record<number, number>>({});
+  const [respuestas, setRespuestas] = useState<Record<number, number | null>>({});
   const [guardando, setGuardando] = useState(false);
   const [errorGuardado, setErrorGuardado] = useState("");
 
@@ -31,6 +32,8 @@ function ResponderBloque() {
     Promise.resolve()
       .then(() => {
         if (!activo) return;
+        setRespuestas({});
+        setErrorGuardado("");
         if (!idCuestionario) {
           setResultado({
             id: "",
@@ -91,17 +94,38 @@ function ResponderBloque() {
   );
   const bloquesCompletados =
     cuestionario?.bloques.filter((bloque) => bloque.completado).length ?? 0;
+  const totalBloques = cuestionario?.bloques.length ?? 0;
+  const indiceBloqueActual = bloqueActual
+    ? cuestionario?.bloques.findIndex((bloque) => bloque.numero === bloqueActual.numero) ?? -1
+    : -1;
+  const esUltimoBloque = indiceBloqueActual === totalBloques - 1;
+  const progresoCuestionario = totalBloques === 0
+    ? 0
+    : Math.round(
+        ((bloqueActual ? indiceBloqueActual + 1 : bloquesCompletados) / totalBloques) * 100
+      );
+  const obtenerOpcionSeleccionada = (
+    idPregunta: number,
+    opcionOriginal: number | null,
+    opciones: { fila: number }[]
+  ): number | null => {
+    const opcion = Object.prototype.hasOwnProperty.call(respuestas, idPregunta)
+      ? respuestas[idPregunta]
+      : opcionOriginal;
+    return opcion !== null && opcion !== undefined && opciones.some((item) => item.fila === opcion)
+      ? opcion
+      : null;
+  };
   const respuestasCompletas = Boolean(
     bloqueActual &&
       bloqueActual.items.length > 0 &&
       bloqueActual.items.every((item) => {
-        const opcionSeleccionada =
-          respuestas[item.idPregunta] ?? item.opcionSeleccionada;
-        return (
-          opcionSeleccionada !== null &&
-          opcionSeleccionada !== undefined &&
-          item.opciones.some((opcion) => opcion.fila === opcionSeleccionada)
+        const opcionSeleccionada = obtenerOpcionSeleccionada(
+          item.idPregunta,
+          item.opcionSeleccionada,
+          item.opciones
         );
+        return opcionSeleccionada !== null;
       })
   );
 
@@ -110,8 +134,12 @@ function ResponderBloque() {
     const items: { idpregunta: number; NroBloque: number; opcion: number }[] = [];
 
     for (const item of bloqueActual.items) {
-      const opcion = respuestas[item.idPregunta] ?? item.opcionSeleccionada;
-      if (opcion === null || opcion === undefined) {
+      const opcion = obtenerOpcionSeleccionada(
+        item.idPregunta,
+        item.opcionSeleccionada,
+        item.opciones
+      );
+      if (opcion === null) {
         setErrorGuardado("Respondé todas las preguntas del bloque antes de continuar.");
         return;
       }
@@ -144,6 +172,7 @@ function ResponderBloque() {
         ready: true,
       });
       setRespuestas({});
+      setErrorGuardado("");
 
       const quedanPendientes = actualizado.bloques.some((bloque) => !bloque.completado);
       if (quedanPendientes) {
@@ -159,6 +188,11 @@ function ResponderBloque() {
     } finally {
       setGuardando(false);
     }
+  };
+
+  const salir = () => {
+    sessionStorage.removeItem(AUTHENTICATED_QUESTIONNAIRE_SESSION_KEY);
+    router.replace("/completar-cuestionario");
   };
 
   return (
@@ -183,9 +217,50 @@ function ResponderBloque() {
         {error && (
           <div style={{ display: "flex", justifyContent: "center", margin: "1rem" }}>
             <Boton
-              texto="Volver a autenticarme"
-              onClick={() => router.push("/completar-cuestionario")}
+              texto="Salir"
+              onClick={salir}
             />
+          </div>
+        )}
+
+        {cuestionario && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.75rem",
+              margin: "1rem 0",
+            }}
+          >
+            <div
+              role="progressbar"
+              aria-label="Progreso del cuestionario"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progresoCuestionario}
+              aria-valuetext={`${progresoCuestionario}% completado`}
+              style={{
+                flex: 1,
+                height: "1rem",
+                overflow: "hidden",
+                border: "1px solid #93C5FD",
+                borderRadius: "999px",
+                background: "#DBEAFE",
+              }}
+            >
+              <div
+                style={{
+                  width: `${progresoCuestionario}%`,
+                  height: "100%",
+                  borderRadius: "999px",
+                  background: "linear-gradient(90deg, #93C5FD 0%, #3B82F6 55%, #1D4ED8 100%)",
+                  transition: "width 250ms ease",
+                }}
+              />
+            </div>
+            <strong style={{ minWidth: "3.5rem", textAlign: "right", color: "#1D4ED8" }}>
+              {progresoCuestionario}%
+            </strong>
           </div>
         )}
 
@@ -196,8 +271,8 @@ function ResponderBloque() {
             </FeedbackMessage>
             <div style={{ display: "flex", justifyContent: "center", margin: "1rem" }}>
               <Boton
-                texto="Autenticar otro candidato"
-                onClick={() => router.push("/completar-cuestionario")}
+                texto="Salir"
+                onClick={salir}
               />
             </div>
           </>
@@ -208,9 +283,6 @@ function ResponderBloque() {
             <p>
               Cuestionario {cuestionario.idCuestionario} — candidato {cuestionario.idCandidato} —
               puesto {cuestionario.idPuesto}
-            </p>
-            <p>
-              Bloque {bloquesCompletados + 1} de {cuestionario.bloques.length}
             </p>
             {bloqueActual.items.map((item) => (
               <fieldset
@@ -228,18 +300,25 @@ function ResponderBloque() {
                 </label>
                 <select
                   id={`pregunta-${item.idPregunta}`}
-                  value={respuestas[item.idPregunta] ?? item.opcionSeleccionada ?? "default"}
+                  value={
+                    obtenerOpcionSeleccionada(
+                      item.idPregunta,
+                      item.opcionSeleccionada,
+                      item.opciones
+                    ) ?? ""
+                  }
                   onChange={(event) => {
-                    if (event.target.value === "default") return;
                     setRespuestas((actuales) => ({
                       ...actuales,
-                      [item.idPregunta]: Number(event.target.value),
+                      [item.idPregunta]:
+                        event.target.value === "" ? null : Number(event.target.value),
                     }));
+                    setErrorGuardado("");
                   }}
                   style={{ padding: "0.5rem", minWidth: "260px", maxWidth: "100%" }}
                 >
-                  <option value="default" disabled>
-                    Elegir una opción
+                  <option value="">
+                    Seleccione una opción
                   </option>
                   {item.opciones.map((opcion) => (
                     <option key={opcion.fila} value={opcion.fila}>
@@ -252,12 +331,18 @@ function ResponderBloque() {
             {errorGuardado && (
               <FeedbackMessage variant="error">{errorGuardado}</FeedbackMessage>
             )}
-            <div style={{ display: "flex", justifyContent: "center", margin: "1rem" }}>
+            <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", margin: "1rem" }}>
+                <Boton2 
+              color="red"
+              texto="Salir"
+               onClick={salir} 
+               disabled={guardando} />
               <Boton
-                texto={guardando ? "Guardando..." : "Guardar bloque"}
+                texto={guardando ? "Guardando..." : esUltimoBloque ? "Finalizar" : "Siguiente"}
                 onClick={guardarBloque}
                 disabled={guardando || !respuestasCompletas}
               />
+           
             </div>
           </>
         )}

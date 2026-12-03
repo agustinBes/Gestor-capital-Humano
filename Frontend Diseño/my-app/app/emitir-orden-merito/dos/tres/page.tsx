@@ -12,6 +12,7 @@ import {
   getSearchEmptyResultMessage,
   type EvaluacionOrdenMeritoDto,
 } from "@/lib/backend-api";
+import Boton2 from "@/componentes/boton2";
 
 function EvaluacionesDelPuesto() {
   const searchParams = useSearchParams();
@@ -134,6 +135,11 @@ function EvaluacionesDelPuesto() {
         : [...actuales, index]
     );
   };
+  const agregarTodos = () => {
+    const todosLosIndices = evaluaciones.map((_, index) => index);
+    setSeleccionadas(todosLosIndices);
+    emitirOrden();
+  }
 
   return (
     <main style={{ minHeight: "100vh", padding: "4rem 1rem" }}>
@@ -166,7 +172,12 @@ function EvaluacionesDelPuesto() {
         />
         {cargando && <p role="status">Cargando evaluaciones...</p>}
         {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
-        <div style={{ display: "flex", justifyContent: "center", margin: "1.5rem" }}>
+        <div style={{ display: "flex", justifyContent: "center", margin: "1.5rem" ,gap: "1rem"}}>
+          <Boton2
+       color="#a02dff"
+        texto="agregar Todos"
+          onClick={agregarTodos}
+          />
           <Boton
             texto={generando ? "Generando reporte..." : "Emitir orden de mérito"}
             onClick={emitirOrden}
