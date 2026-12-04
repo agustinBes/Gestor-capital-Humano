@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
+import ConfirmarEliminacion from "@/componentes/confirmar-eliminacion";
 import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
@@ -60,6 +61,7 @@ export default function GestionarCompetencias() {
   const [busqueda, setBusqueda] = useState("");
   const [filtroAplicado, setFiltroAplicado] = useState("");
   const [seleccionada, setSeleccionada] = useState<number | null>(null);
+  const [competenciaAEliminar, setCompetenciaAEliminar] = useState<CompetenciaDto | null>(null);
   const [formulario, setFormulario] = useState(formularioVacio);
   const [idEdicion, setIdEdicion] = useState<number | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
@@ -204,10 +206,7 @@ export default function GestionarCompetencias() {
     }
   };
 
-  const eliminar = async () => {
-    const competencia = competencias.find((item) => item.id === seleccionada);
-    if (!competencia) return;
-
+  const eliminar = async (competencia: CompetenciaDto) => {
     const idConsultorLimpio = DEFAULT_DELETE_CONSULTOR_ID;
     if (!isPositiveLongIdentifier(String(competencia.id)) || !isPositiveLongIdentifier(idConsultorLimpio)) {
       setError("Los IDs de competencia y consultor deben ser enteros positivos válidos.");
@@ -224,11 +223,20 @@ export default function GestionarCompetencias() {
       );
       await refrescarConsulta();
       setMensaje(getBackendSuccessMessage(respuesta));
+      setCompetenciaAEliminar(null);
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
     } finally {
       setCargando(false);
     }
+  };
+
+  const solicitarEliminacion = () => {
+    const competencia = competencias.find((item) => item.id === seleccionada);
+    if (!competencia) return;
+    setError("");
+    setMensaje("");
+    setCompetenciaAEliminar(competencia);
   };
 
   const cambiarCampo = (campo: CampoFormularioCompetencia, valor: string) => {
@@ -300,10 +308,24 @@ export default function GestionarCompetencias() {
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nueva competencia" onClick={abrirAlta} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionada === null || cargando} />
-          <Boton texto="Eliminar" onClick={() => void eliminar()} disabled={seleccionada === null || cargando} />
+          <Boton texto="Eliminar" onClick={solicitarEliminacion} disabled={seleccionada === null || cargando} />
           <BotonCancelarOperacion />
         </div>
       </section>
+
+      {competenciaAEliminar && (
+        <ConfirmarEliminacion
+          tipoEntidad="competencia"
+          nombre={competenciaAEliminar.nombre}
+          error={error}
+          cargando={cargando}
+          onCancelar={() => {
+            setCompetenciaAEliminar(null);
+            setError("");
+          }}
+          onConfirmar={() => void eliminar(competenciaAEliminar)}
+        />
+      )}
 
       {modalAbierto && (
         <div role="dialog" aria-modal="true" aria-labelledby="titulo-form-competencia" style={overlayStyle}>

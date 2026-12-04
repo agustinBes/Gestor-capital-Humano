@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
+import ConfirmarEliminacion from "@/componentes/confirmar-eliminacion";
 import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
@@ -69,6 +70,7 @@ export default function GestionarFactores() {
   const [busquedaCompetencia, setBusquedaCompetencia] = useState("");
   const [filtrosAplicados, setFiltrosAplicados] = useState({ factor: "", competencia: "" });
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
+  const [factorAEliminar, setFactorAEliminar] = useState<FactorDto | null>(null);
   const [formulario, setFormulario] = useState(formularioVacio);
   const [idEdicion, setIdEdicion] = useState<number | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
@@ -258,9 +260,7 @@ export default function GestionarFactores() {
     }
   };
 
-  const eliminar = async () => {
-    const factor = factores.find((item) => item.id === seleccionado);
-    if (!factor) return;
+  const eliminar = async (factor: FactorDto) => {
     const idConsultorLimpio = DEFAULT_DELETE_CONSULTOR_ID;
     const idFactor = String(factor.id);
     if (
@@ -281,11 +281,20 @@ export default function GestionarFactores() {
       );
       await refrescarConsulta();
       setMensaje(getBackendSuccessMessage(respuesta));
+      setFactorAEliminar(null);
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
     } finally {
       setCargando(false);
     }
+  };
+
+  const solicitarEliminacion = () => {
+    const factor = factores.find((item) => item.id === seleccionado);
+    if (!factor) return;
+    setError("");
+    setMensaje("");
+    setFactorAEliminar(factor);
   };
 
   const cambiarCampo = (campo: keyof FormularioFactor, valor: string) => {
@@ -368,10 +377,24 @@ export default function GestionarFactores() {
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nuevo factor" onClick={abrirAlta} disabled={cargandoCatalogo || competencias.length === 0} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionado === null || cargando} />
-          <Boton texto="Eliminar" onClick={() => void eliminar()} disabled={seleccionado === null || cargando} />
+          <Boton texto="Eliminar" onClick={solicitarEliminacion} disabled={seleccionado === null || cargando} />
           <BotonCancelarOperacion />
         </div>
       </section>
+
+      {factorAEliminar && (
+        <ConfirmarEliminacion
+          tipoEntidad="factor"
+          nombre={factorAEliminar.nombre}
+          error={error}
+          cargando={cargando}
+          onCancelar={() => {
+            setFactorAEliminar(null);
+            setError("");
+          }}
+          onConfirmar={() => void eliminar(factorAEliminar)}
+        />
+      )}
 
       {modalAbierto && (
         <div role="dialog" aria-modal="true" aria-labelledby="titulo-form-factor" style={overlayStyle}>

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Boton from "../../../componentes/boton";
+import ConfirmarEliminacion from "@/componentes/confirmar-eliminacion";
 import Tabla from "../../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
 import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiva";
@@ -48,6 +49,7 @@ function ResultadosPuestos() {
     ready: boolean;
   }>({ query: "", puestos: [], error: "", ready: false });
   const [seleccionado, setSeleccionado] = useState<number[]>([]);
+  const [puestoAEliminar, setPuestoAEliminar] = useState<PuestoDto | null>(null);
   const [puestoEnEdicion, setPuestoEnEdicion] = useState<PuestoDto | null>(null);
   const [formularioEdicion, setFormularioEdicion] = useState<FormularioPuesto>({
     nombre: "",
@@ -255,10 +257,7 @@ function ResultadosPuestos() {
     }));
   };
 
-  const eliminar = async () => {
-    const puesto = seleccionado.length > 0 ? puestos[seleccionado[0]] : undefined;
-    if (!puesto) return;
-
+  const eliminar = async (puesto: PuestoDto) => {
     const idConsultorLimpio = DEFAULT_DELETE_CONSULTOR_ID;
     const idPuesto = String(puesto.idPuesto);
     if (
@@ -283,11 +282,20 @@ function ResultadosPuestos() {
       }));
       setSeleccionado([]);
       setMensaje(getBackendSuccessMessage(respuesta));
+      setPuestoAEliminar(null);
     } catch (errorSolicitud: unknown) {
       setErrorMutacion(getErrorMessage(errorSolicitud));
     } finally {
       setGuardando(false);
     }
+  };
+
+  const solicitarEliminacion = () => {
+    const puesto = seleccionado.length > 0 ? puestos[seleccionado[0]] : undefined;
+    if (!puesto) return;
+    setErrorMutacion("");
+    setMensaje("");
+    setPuestoAEliminar(puesto);
   };
 
   return (
@@ -345,11 +353,25 @@ function ResultadosPuestos() {
               texto="Eliminar"
               type="button"
               disabled={seleccionado.length === 0 || guardando}
-              onClick={() => void eliminar()}
+              onClick={solicitarEliminacion}
             />
           </div>
         )}
       </section>
+
+      {puestoAEliminar && (
+        <ConfirmarEliminacion
+          tipoEntidad="puesto"
+          nombre={puestoAEliminar.nombre}
+          error={errorMutacion}
+          cargando={guardando}
+          onCancelar={() => {
+            setPuestoAEliminar(null);
+            setErrorMutacion("");
+          }}
+          onConfirmar={() => void eliminar(puestoAEliminar)}
+        />
+      )}
 
       {puestoEnEdicion && (
         <div

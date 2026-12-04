@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
+import ConfirmarEliminacion from "@/componentes/confirmar-eliminacion";
 import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
@@ -70,6 +71,7 @@ export default function GestionarOpcionesRespuesta() {
   const [busqueda, setBusqueda] = useState("");
   const [filtroAplicado, setFiltroAplicado] = useState("");
   const [seleccionada, setSeleccionada] = useState<number | null>(null);
+  const [opcionAEliminar, setOpcionAEliminar] = useState<OpcionRespuestaDto | null>(null);
   const [formulario, setFormulario] = useState(formularioVacio);
   const [idEdicion, setIdEdicion] = useState<number | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
@@ -296,9 +298,7 @@ export default function GestionarOpcionesRespuesta() {
     }
   };
 
-  const eliminar = async () => {
-    const opcionRespuesta = opcionesRespuesta.find((item) => item.id === seleccionada);
-    if (!opcionRespuesta) return;
+  const eliminar = async (opcionRespuesta: OpcionRespuestaDto) => {
     const idConsultorLimpio = DEFAULT_DELETE_CONSULTOR_ID;
     const idOpcionRespuesta = String(opcionRespuesta.id);
     if (
@@ -319,11 +319,20 @@ export default function GestionarOpcionesRespuesta() {
       );
       await refrescarConsulta();
       setMensaje(getBackendSuccessMessage(respuesta));
+      setOpcionAEliminar(null);
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
     } finally {
       setCargando(false);
     }
+  };
+
+  const solicitarEliminacion = () => {
+    const opcionRespuesta = opcionesRespuesta.find((item) => item.id === seleccionada);
+    if (!opcionRespuesta) return;
+    setError("");
+    setMensaje("");
+    setOpcionAEliminar(opcionRespuesta);
   };
 
   return (
@@ -389,10 +398,24 @@ export default function GestionarOpcionesRespuesta() {
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nueva opción de respuesta" onClick={abrirAlta} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionada === null || cargando} />
-          <Boton texto="Eliminar" onClick={() => void eliminar()} disabled={seleccionada === null || cargando} />
+          <Boton texto="Eliminar" onClick={solicitarEliminacion} disabled={seleccionada === null || cargando} />
           <BotonCancelarOperacion />
         </div>
       </section>
+
+      {opcionAEliminar && (
+        <ConfirmarEliminacion
+          tipoEntidad="la opción de respuesta"
+          nombre={opcionAEliminar.nombre}
+          error={error}
+          cargando={cargando}
+          onCancelar={() => {
+            setOpcionAEliminar(null);
+            setError("");
+          }}
+          onConfirmar={() => void eliminar(opcionAEliminar)}
+        />
+      )}
 
       {modalAbierto && (
         <div role="dialog" aria-modal="true" aria-labelledby="titulo-form-opciones" style={overlayStyle}>

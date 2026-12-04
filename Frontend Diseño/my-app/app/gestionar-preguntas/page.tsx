@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
+import ConfirmarEliminacion from "@/componentes/confirmar-eliminacion";
 import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
@@ -40,6 +41,7 @@ export default function EvaluarCandidato() {
   const [mensajeSinResultados, setMensajeSinResultados] = useState("");
 
   const [seleccionados, setSeleccionados] = useState<number[]>([]);
+  const [preguntaAEliminar, setPreguntaAEliminar] = useState<PreguntaDto | null>(null);
   const [preguntaEnEdicion, setPreguntaEnEdicion] = useState<PreguntaDto | null>(null);
   const [opcionesRespuestaEdicion, setOpcionesRespuestaEdicion] = useState<OpcionRespuestaDto[]>([]);
   const [cargandoOpcionesRespuestaEdicion, setCargandoOpcionesRespuestaEdicion] = useState(true);
@@ -119,14 +121,8 @@ export default function EvaluarCandidato() {
     }
   };
 
-  const handleEliminarPregunta = async () => {
-    if (seleccionados.length === 0) {
-      alert("Debes seleccionar una pregunta de la tabla para eliminarla.");
-      return;
-    }
-    const preguntaSeleccionada = preguntas[seleccionados[0]];
-    if (!preguntaSeleccionada) return;
-    const idPregunta = String(preguntaSeleccionada.id);
+  const handleEliminarPregunta = async (pregunta: PreguntaDto) => {
+    const idPregunta = String(pregunta.id);
     const idConsultorLimpio = DEFAULT_DELETE_CONSULTOR_ID;
     if (
       !isPositiveLongIdentifier(idPregunta) ||
@@ -145,15 +141,24 @@ export default function EvaluarCandidato() {
         { method: "DELETE" }
       );
       setPreguntas((actuales) =>
-        actuales.filter((pregunta) => pregunta.id !== preguntaSeleccionada.id)
+        actuales.filter((actual) => actual.id !== pregunta.id)
       );
       setSeleccionados([]);
       setMensajeOperacion(getBackendSuccessMessage(respuesta));
+      setPreguntaAEliminar(null);
     } catch (errorEliminacion: unknown) {
       setErrorBusqueda(getErrorMessage(errorEliminacion));
     } finally {
       setCargando(false);
     }
+  };
+
+  const solicitarEliminacionPregunta = () => {
+    const pregunta = preguntas[seleccionados[0]];
+    if (!pregunta) return;
+    setErrorBusqueda("");
+    setMensajeOperacion("");
+    setPreguntaAEliminar(pregunta);
   };
 
   const abrirEdicion = () => {
@@ -458,7 +463,7 @@ export default function EvaluarCandidato() {
               >
                 <Boton
                   texto="Eliminar pregunta"
-                  onClick={handleEliminarPregunta}
+                  onClick={solicitarEliminacionPregunta}
                   padding="10px 10px"
                   disabled={seleccionados.length === 0 || cargando}
                 />
@@ -771,6 +776,19 @@ export default function EvaluarCandidato() {
             </form>
           </section>
         </div>
+      )}
+      {preguntaAEliminar && (
+        <ConfirmarEliminacion
+          tipoEntidad="pregunta"
+          nombre={preguntaAEliminar.nombre}
+          error={errorBusqueda}
+          cargando={cargando}
+          onCancelar={() => {
+            setPreguntaAEliminar(null);
+            setErrorBusqueda("");
+          }}
+          onConfirmar={() => void handleEliminarPregunta(preguntaAEliminar)}
+        />
       )}
     </div>
   );
