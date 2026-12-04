@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import Boton from "../../componentes/boton";
+import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
+import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiva";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
+  getBackendSuccessMessage,
   getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type CompetenciaDtoSinFactores,
@@ -40,6 +42,16 @@ const controlStyle = {
   borderRadius: "4px",
 };
 
+const fieldErrorStyle = {
+  margin: "0.35rem 0 0",
+  color: "#B91C1C",
+  fontSize: "0.875rem",
+  fontWeight: 700,
+};
+
+type CampoFormularioFactor = "id_competencia" | "codigo" | "nombre" | "descripcion" | "nroOrden";
+type ErroresFormularioFactor = Partial<Record<CampoFormularioFactor, string>>;
+
 const overlayStyle = {
   position: "fixed" as const,
   inset: 0,
@@ -67,6 +79,7 @@ export default function GestionarFactores() {
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [mensajeSinResultados, setMensajeSinResultados] = useState("");
+  const [erroresFormulario, setErroresFormulario] = useState<ErroresFormularioFactor>({});
 
   const consultar = async (filtroFactor = "", filtroCompetencia = "") => {
     if (!filtroFactor && !filtroCompetencia) {
@@ -137,6 +150,7 @@ export default function GestionarFactores() {
   };
 
   useEffect(() => {
+    preloadAlertAudio();
     let activo = true;
     backendRequest<CompetenciaDtoSinFactores[]>("/gestionar-competencias/lista")
       .then((resultadoCompetencias) => {
@@ -158,6 +172,7 @@ export default function GestionarFactores() {
     setFormulario(formularioVacio);
     setIdEdicion(null);
     setError("");
+    setErroresFormulario({});
     setModalAbierto(true);
   };
 
@@ -173,6 +188,7 @@ export default function GestionarFactores() {
     });
     setIdEdicion(factor.id);
     setError("");
+    setErroresFormulario({});
     setModalAbierto(true);
   };
 
@@ -180,28 +196,34 @@ export default function GestionarFactores() {
     event.preventDefault();
     setError("");
     setMensaje("");
+    const nuevosErrores: ErroresFormularioFactor = {};
 
     if (!isPositiveLongIdentifier(formulario.id_competencia)) {
-      setError("Seleccioná una competencia válida.");
-      return;
+      nuevosErrores.id_competencia = "Seleccioná una competencia válida.";
     }
-    if (!formulario.codigo.trim() || formulario.codigo.length > 30) {
-      setError("El código es obligatorio y no puede superar 30 caracteres.");
-      return;
+    if (!formulario.codigo.trim()) {
+      nuevosErrores.codigo = "Ingresá el código.";
+    } else if (formulario.codigo.length > 30) {
+      nuevosErrores.codigo = "El código no puede superar 30 caracteres.";
     }
-    if (!formulario.nombre.trim() || formulario.nombre.length > 50) {
-      setError("El nombre es obligatorio y no puede superar 50 caracteres.");
-      return;
+    if (!formulario.nombre.trim()) {
+      nuevosErrores.nombre = "Ingresá el nombre.";
+    } else if (formulario.nombre.length > 50) {
+      nuevosErrores.nombre = "El nombre no puede superar 50 caracteres.";
     }
     if (formulario.descripcion.trim().length < 30 || formulario.descripcion.length > 300) {
-      setError("La descripción debe tener entre 30 y 300 caracteres.");
-      return;
+      nuevosErrores.descripcion = "La descripción debe tener entre 30 y 300 caracteres.";
     }
     const nroOrden = Number(formulario.nroOrden);
     if (!Number.isInteger(nroOrden) || nroOrden < 1 || nroOrden > 32767) {
-      setError("El número de orden debe ser un entero entre 1 y 32767.");
+      nuevosErrores.nroOrden = "El número de orden debe ser un entero entre 1 y 32767.";
+    }
+    if (Object.keys(nuevosErrores).length > 0) {
+      setErroresFormulario(nuevosErrores);
+      playAlertSmooth();
       return;
     }
+    setErroresFormulario({});
 
     setGuardando(true);
     try {
@@ -230,6 +252,7 @@ export default function GestionarFactores() {
       );
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
+      playAlertSmooth();
     } finally {
       setGuardando(false);
     }
@@ -252,12 +275,12 @@ export default function GestionarFactores() {
     setError("");
     setMensaje("");
     try {
-      const respuesta = await backendRequest<string>(
+      const respuesta = await backendRequest<unknown>(
         `/factores/delete/${encodeURIComponent(idFactor)}/responsable/${encodeURIComponent(idConsultorLimpio)}`,
         { method: "DELETE" }
       );
       await refrescarConsulta();
-      setMensaje(respuesta);
+      setMensaje(getBackendSuccessMessage(respuesta));
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
     } finally {
@@ -267,6 +290,8 @@ export default function GestionarFactores() {
 
   const cambiarCampo = (campo: keyof FormularioFactor, valor: string) => {
     setFormulario((actual) => ({ ...actual, [campo]: valor }));
+    setErroresFormulario((actual) => ({ ...actual, [campo]: "" }));
+    setError("");
   };
 
   return (
@@ -310,8 +335,6 @@ export default function GestionarFactores() {
 
         {cargando && <p role="status">Consultando factores del backend...</p>}
         {cargandoCatalogo && <p role="status">Cargando competencias para los formularios...</p>}
-        {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
-        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
 
         {consultaRealizada && (
           <Tabla
@@ -340,13 +363,13 @@ export default function GestionarFactores() {
             Ingresá un filtro y seleccioná Buscar para ver factores.
           </FeedbackMessage>
         )}
+        {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nuevo factor" onClick={abrirAlta} disabled={cargandoCatalogo || competencias.length === 0} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionado === null || cargando} />
           <Boton texto="Eliminar" onClick={() => void eliminar()} disabled={seleccionado === null || cargando} />
-          <Link href="/">
-            <Boton texto="Inicio" type="button" />
-          </Link>
+          <BotonCancelarOperacion />
         </div>
       </section>
 
@@ -356,15 +379,18 @@ export default function GestionarFactores() {
             <h2 id="titulo-form-factor" style={{ textAlign: "center", fontSize: "1.5rem" }}>
               {idEdicion === null ? "Nuevo factor" : "Modificar factor"}
             </h2>
-            <form onSubmit={guardar}>
+            <form onSubmit={guardar} noValidate>
               <ul className="form-field-list">
                 <li>
                   <label>
                     Competencia
                     <select
+                      id="competencia-factor"
                       value={formulario.id_competencia}
                       onChange={(event) => cambiarCampo("id_competencia", event.target.value)}
                       required
+                      aria-invalid={Boolean(erroresFormulario.id_competencia)}
+                      aria-describedby={erroresFormulario.id_competencia ? "error-competencia-factor" : undefined}
                       style={controlStyle}
                     >
                       <option value="">Seleccionar competencia</option>
@@ -374,30 +400,39 @@ export default function GestionarFactores() {
                         </option>
                       ))}
                     </select>
+                    {erroresFormulario.id_competencia && (
+                      <p id="error-competencia-factor" role="alert" style={fieldErrorStyle}>
+                        {erroresFormulario.id_competencia}
+                      </p>
+                    )}
                   </label>
                 </li>
                 <li>
                   <label>
                     Código
-                    <input value={formulario.codigo} onChange={(event) => cambiarCampo("codigo", event.target.value)} maxLength={30} required disabled={idEdicion !== null} style={controlStyle} />
+                    <input id="codigo-factor" value={formulario.codigo} onChange={(event) => cambiarCampo("codigo", event.target.value)} maxLength={30} required disabled={idEdicion !== null} aria-invalid={Boolean(erroresFormulario.codigo)} aria-describedby={erroresFormulario.codigo ? "error-codigo-factor" : undefined} style={controlStyle} />
+                    {erroresFormulario.codigo && <p id="error-codigo-factor" role="alert" style={fieldErrorStyle}>{erroresFormulario.codigo}</p>}
                   </label>
                 </li>
                 <li>
                   <label>
                     Nombre
-                    <input value={formulario.nombre} onChange={(event) => cambiarCampo("nombre", event.target.value)} maxLength={50} required style={controlStyle} />
+                    <input id="nombre-factor" value={formulario.nombre} onChange={(event) => cambiarCampo("nombre", event.target.value)} maxLength={50} required aria-invalid={Boolean(erroresFormulario.nombre)} aria-describedby={erroresFormulario.nombre ? "error-nombre-factor" : undefined} style={controlStyle} />
+                    {erroresFormulario.nombre && <p id="error-nombre-factor" role="alert" style={fieldErrorStyle}>{erroresFormulario.nombre}</p>}
                   </label>
                 </li>
                 <li>
                   <label>
                     Descripción
-                    <textarea value={formulario.descripcion} onChange={(event) => cambiarCampo("descripcion", event.target.value)} minLength={30} maxLength={300} required rows={4} style={controlStyle} />
+                    <textarea id="descripcion-factor" value={formulario.descripcion} onChange={(event) => cambiarCampo("descripcion", event.target.value)} minLength={30} maxLength={300} required rows={4} aria-invalid={Boolean(erroresFormulario.descripcion)} aria-describedby={erroresFormulario.descripcion ? "error-descripcion-factor" : undefined} style={controlStyle} />
+                    {erroresFormulario.descripcion && <p id="error-descripcion-factor" role="alert" style={fieldErrorStyle}>{erroresFormulario.descripcion}</p>}
                   </label>
                 </li>
                 <li>
                   <label>
                     Número de orden en la competencia
-                    <input type="number" min={1} max={32767} step={1} value={formulario.nroOrden} onChange={(event) => cambiarCampo("nroOrden", event.target.value)} required style={controlStyle} />
+                    <input id="orden-factor" type="number" min={1} max={32767} step={1} value={formulario.nroOrden} onChange={(event) => cambiarCampo("nroOrden", event.target.value)} required aria-invalid={Boolean(erroresFormulario.nroOrden)} aria-describedby={erroresFormulario.nroOrden ? "error-orden-factor" : undefined} style={controlStyle} />
+                    {erroresFormulario.nroOrden && <p id="error-orden-factor" role="alert" style={fieldErrorStyle}>{erroresFormulario.nroOrden}</p>}
                   </label>
                 </li>
               </ul>

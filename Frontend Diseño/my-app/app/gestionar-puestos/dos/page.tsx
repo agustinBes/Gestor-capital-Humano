@@ -5,9 +5,11 @@ import { useSearchParams } from "next/navigation";
 import Boton from "../../../componentes/boton";
 import Tabla from "../../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
+import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiva";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
+  getBackendSuccessMessage,
   getErrorMessage,
   isPositiveLongIdentifier,
   type CompetenciaDtoSinFactores,
@@ -25,6 +27,13 @@ type FormularioPuesto = {
   descripcion: string;
   empresa: string;
   caracteristicas: CompetenciaPuestoEditada[];
+};
+
+const fieldErrorStyle = {
+  margin: "0.35rem 0 0",
+  color: "#B91C1C",
+  fontSize: "0.875rem",
+  fontWeight: 700,
 };
 
 function ResultadosPuestos() {
@@ -51,8 +60,10 @@ function ResultadosPuestos() {
   const [guardando, setGuardando] = useState(false);
   const [errorMutacion, setErrorMutacion] = useState("");
   const [mensaje, setMensaje] = useState("");
+  const [erroresEdicion, setErroresEdicion] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    preloadAlertAudio();
     const parametros = new URLSearchParams();
     if (codigo) parametros.set("codigo", codigo);
     if (empresa) parametros.set("empresa", empresa);
@@ -106,6 +117,7 @@ function ResultadosPuestos() {
     if (!puesto) return;
     setErrorMutacion("");
     setMensaje("");
+    setErroresEdicion({});
     setCargandoCompetencias(true);
     try {
       const catalogo = await backendRequest<CompetenciaDtoSinFactores[]>(
@@ -133,46 +145,55 @@ function ResultadosPuestos() {
     event.preventDefault();
     if (!puestoEnEdicion) return;
 
-    if (!formularioEdicion.nombre.trim() || formularioEdicion.nombre.length > 50) {
-      setErrorMutacion("El nombre es obligatorio y no puede superar 50 caracteres.");
-      return;
+    const nuevosErrores: Record<string, string> = {};
+    if (!formularioEdicion.nombre.trim()) {
+      nuevosErrores.nombre = "Ingresá el nombre del puesto.";
+    } else if (formularioEdicion.nombre.length > 50) {
+      nuevosErrores.nombre = "El nombre no puede superar 50 caracteres.";
     }
-    if (
+    if (!formularioEdicion.descripcion.trim()) {
+      nuevosErrores.descripcion = "Ingresá la descripción.";
+    } else if (
       formularioEdicion.descripcion.trim().length < 30 ||
       formularioEdicion.descripcion.length > 300
     ) {
-      setErrorMutacion("La descripción debe tener entre 30 y 300 caracteres.");
-      return;
+      nuevosErrores.descripcion = "La descripción debe tener entre 30 y 300 caracteres.";
     }
-    if (!formularioEdicion.empresa.trim() || formularioEdicion.empresa.length > 50) {
-      setErrorMutacion("La empresa es obligatoria y no puede superar 50 caracteres.");
-      return;
+    if (!formularioEdicion.empresa.trim()) {
+      nuevosErrores.empresa = "Ingresá la empresa.";
+    } else if (formularioEdicion.empresa.length > 50) {
+      nuevosErrores.empresa = "La empresa no puede superar 50 caracteres.";
     }
     if (formularioEdicion.caracteristicas.length < 2) {
-      setErrorMutacion("El puesto debe conservar al menos dos competencias.");
-      return;
+      nuevosErrores.caracteristicas = "El puesto debe conservar al menos dos competencias.";
     }
 
     const caracteristicas: Record<number, number> = {};
-    for (const item of formularioEdicion.caracteristicas) {
+    const idsCompetencia = formularioEdicion.caracteristicas.map((item) => item.idCompetencia);
+    formularioEdicion.caracteristicas.forEach((item, index) => {
       const idCompetencia = item.idCompetencia;
       const valor = item.ponderacion;
       const ponderacion = Number(valor);
+      if (!isPositiveLongIdentifier(idCompetencia)) {
+        nuevosErrores[`competencia-${index}`] = "Seleccioná una competencia.";
+      } else if (idsCompetencia.filter((id) => id === idCompetencia).length > 1) {
+        nuevosErrores[`competencia-${index}`] = "Cada competencia solo puede seleccionarse una vez.";
+      }
       if (
-        !isPositiveLongIdentifier(idCompetencia) ||
         valor.trim() === "" ||
         !Number.isInteger(ponderacion) ||
         ponderacion < 0 ||
         ponderacion > 10
       ) {
-        setErrorMutacion("Cada competencia debe tener una ponderación entera entre 0 y 10.");
-        return;
+        nuevosErrores[`ponderacion-${index}`] = "Ingresá un entero entre 0 y 10.";
+      } else if (isPositiveLongIdentifier(idCompetencia)) {
+        caracteristicas[Number(idCompetencia)] = ponderacion;
       }
-      caracteristicas[Number(idCompetencia)] = ponderacion;
-    }
+    });
 
-    if (Object.keys(caracteristicas).length !== formularioEdicion.caracteristicas.length) {
-      setErrorMutacion("Cada competencia debe aparecer una sola vez.");
+    setErroresEdicion(nuevosErrores);
+    if (Object.keys(nuevosErrores).length > 0) {
+      playAlertSmooth();
       return;
     }
 
@@ -206,12 +227,14 @@ function ResultadosPuestos() {
       setMensaje(`Puesto actualizado: ${actualizado.codigo} — ${actualizado.nombre}.`);
     } catch (errorSolicitud: unknown) {
       setErrorMutacion(getErrorMessage(errorSolicitud));
+      playAlertSmooth();
     } finally {
       setGuardando(false);
     }
   };
 
   const agregarCompetencia = () => {
+    setErroresEdicion({});
     setFormularioEdicion((actual) => ({
       ...actual,
       caracteristicas: [
@@ -222,6 +245,7 @@ function ResultadosPuestos() {
   };
 
   const quitarCompetencia = (indice: number) => {
+    setErroresEdicion({});
     setFormularioEdicion((actual) => ({
       ...actual,
       caracteristicas:
@@ -249,7 +273,7 @@ function ResultadosPuestos() {
     setErrorMutacion("");
     setMensaje("");
     try {
-      const respuesta = await backendRequest<string>(
+      const respuesta = await backendRequest<unknown>(
         `/puestos/delete/${encodeURIComponent(idPuesto)}/responsable/${encodeURIComponent(idConsultorLimpio)}`,
         { method: "DELETE" }
       );
@@ -258,7 +282,7 @@ function ResultadosPuestos() {
         puestos: actual.puestos.filter((item) => item.idPuesto !== puesto.idPuesto),
       }));
       setSeleccionado([]);
-      setMensaje(respuesta);
+      setMensaje(getBackendSuccessMessage(respuesta));
     } catch (errorSolicitud: unknown) {
       setErrorMutacion(getErrorMessage(errorSolicitud));
     } finally {
@@ -303,6 +327,12 @@ function ResultadosPuestos() {
             No hay puestos que coincidan con la búsqueda.
           </FeedbackMessage>
         )}
+        {errorMutacion && (
+          <FeedbackMessage variant="error">
+            No se pudo completar la operación: {errorMutacion}
+          </FeedbackMessage>
+        )}
+        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
         {!cargando && !error && puestos.length > 0 && (
           <div style={{ display: "flex", justifyContent: "center", gap: "1rem", marginTop: "1rem" }}>
             <Boton
@@ -319,12 +349,6 @@ function ResultadosPuestos() {
             />
           </div>
         )}
-        {errorMutacion && (
-          <FeedbackMessage variant="error">
-            No se pudo completar la operación: {errorMutacion}
-          </FeedbackMessage>
-        )}
-        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
       </section>
 
       {puestoEnEdicion && (
@@ -359,55 +383,91 @@ function ResultadosPuestos() {
             <p>
               Código: {puestoEnEdicion.codigo}. El código no se puede modificar.
             </p>
-            <form onSubmit={guardarModificacion}>
+            <form onSubmit={guardarModificacion} noValidate>
               <label style={{ display: "block", margin: "0.75rem 0" }}>
                 Nombre
                 <input
+                  id="nombre-puesto-edicion"
                   value={formularioEdicion.nombre}
                   onChange={(event) =>
-                    setFormularioEdicion((actual) => ({
-                      ...actual,
-                      nombre: event.target.value,
-                    }))
+                    {
+                      setFormularioEdicion((actual) => ({
+                        ...actual,
+                        nombre: event.target.value,
+                      }));
+                      setErroresEdicion((actual) => ({ ...actual, nombre: "" }));
+                    }
                   }
                   maxLength={50}
                   required
+                  aria-invalid={Boolean(erroresEdicion.nombre)}
+                  aria-describedby={erroresEdicion.nombre ? "error-nombre-puesto-edicion" : undefined}
                   style={{ width: "100%", padding: "0.6rem" }}
                 />
+                {erroresEdicion.nombre && (
+                  <p id="error-nombre-puesto-edicion" role="alert" style={fieldErrorStyle}>
+                    {erroresEdicion.nombre}
+                  </p>
+                )}
               </label>
               <label style={{ display: "block", margin: "0.75rem 0" }}>
                 Descripción
                 <textarea
+                  id="descripcion-puesto-edicion"
                   value={formularioEdicion.descripcion}
                   onChange={(event) =>
-                    setFormularioEdicion((actual) => ({
-                      ...actual,
-                      descripcion: event.target.value,
-                    }))
+                    {
+                      setFormularioEdicion((actual) => ({
+                        ...actual,
+                        descripcion: event.target.value,
+                      }));
+                      setErroresEdicion((actual) => ({ ...actual, descripcion: "" }));
+                    }
                   }
                   minLength={30}
                   maxLength={300}
                   required
                   rows={4}
+                  aria-invalid={Boolean(erroresEdicion.descripcion)}
+                  aria-describedby={erroresEdicion.descripcion ? "error-descripcion-puesto-edicion" : undefined}
                   style={{ width: "100%", padding: "0.6rem" }}
                 />
+                {erroresEdicion.descripcion && (
+                  <p id="error-descripcion-puesto-edicion" role="alert" style={fieldErrorStyle}>
+                    {erroresEdicion.descripcion}
+                  </p>
+                )}
               </label>
               <label style={{ display: "block", margin: "0.75rem 0" }}>
                 Empresa
                 <input
+                  id="empresa-puesto-edicion"
                   value={formularioEdicion.empresa}
                   onChange={(event) =>
-                    setFormularioEdicion((actual) => ({
-                      ...actual,
-                      empresa: event.target.value,
-                    }))
+                    {
+                      setFormularioEdicion((actual) => ({
+                        ...actual,
+                        empresa: event.target.value,
+                      }));
+                      setErroresEdicion((actual) => ({ ...actual, empresa: "" }));
+                    }
                   }
                   maxLength={50}
                   required
+                  aria-invalid={Boolean(erroresEdicion.empresa)}
+                  aria-describedby={erroresEdicion.empresa ? "error-empresa-puesto-edicion" : undefined}
                   style={{ width: "100%", padding: "0.6rem" }}
                 />
+                {erroresEdicion.empresa && (
+                  <p id="error-empresa-puesto-edicion" role="alert" style={fieldErrorStyle}>
+                    {erroresEdicion.empresa}
+                  </p>
+                )}
               </label>
               <h3>Competencias y ponderaciones</h3>
+              {erroresEdicion.caracteristicas && (
+                <p role="alert" style={fieldErrorStyle}>{erroresEdicion.caracteristicas}</p>
+              )}
               {formularioEdicion.caracteristicas.map((caracteristica, index) => {
                 const seleccionadasEnOtrasFilas = new Set(
                   formularioEdicion.caracteristicas
@@ -421,18 +481,24 @@ function ResultadosPuestos() {
                     <label style={{ flex: 2 }}>
                       Competencia
                       <select
+                        id={`competencia-puesto-edicion-${index}`}
                         value={caracteristica.idCompetencia}
                         onChange={(event) =>
-                          setFormularioEdicion((actual) => ({
-                            ...actual,
-                            caracteristicas: actual.caracteristicas.map((item, otroIndice) =>
-                              otroIndice === index
-                                ? { ...item, idCompetencia: event.target.value }
-                                : item
-                            ),
-                          }))
+                          {
+                            setFormularioEdicion((actual) => ({
+                              ...actual,
+                              caracteristicas: actual.caracteristicas.map((item, otroIndice) =>
+                                otroIndice === index
+                                  ? { ...item, idCompetencia: event.target.value }
+                                  : item
+                              ),
+                            }));
+                            setErroresEdicion((actual) => ({ ...actual, [`competencia-${index}`]: "" }));
+                          }
                         }
                         required
+                        aria-invalid={Boolean(erroresEdicion[`competencia-${index}`])}
+                        aria-describedby={erroresEdicion[`competencia-${index}`] ? `error-competencia-puesto-edicion-${index}` : undefined}
                         style={{ display: "block", width: "100%", padding: "0.6rem" }}
                       >
                         <option value="">Seleccioná una competencia</option>
@@ -446,28 +512,44 @@ function ResultadosPuestos() {
                           </option>
                         ))}
                       </select>
+                      {erroresEdicion[`competencia-${index}`] && (
+                        <p id={`error-competencia-puesto-edicion-${index}`} role="alert" style={fieldErrorStyle}>
+                          {erroresEdicion[`competencia-${index}`]}
+                        </p>
+                      )}
                     </label>
                     <label style={{ flex: 1 }}>
                       Ponderación
                       <input
+                        id={`ponderacion-puesto-edicion-${index}`}
                         type="number"
                         min="0"
                         max="10"
                         step="1"
                         value={caracteristica.ponderacion}
                         onChange={(event) =>
-                          setFormularioEdicion((actual) => ({
-                            ...actual,
-                            caracteristicas: actual.caracteristicas.map((item, otroIndice) =>
-                              otroIndice === index
-                                ? { ...item, ponderacion: event.target.value }
-                                : item
-                            ),
-                          }))
+                          {
+                            setFormularioEdicion((actual) => ({
+                              ...actual,
+                              caracteristicas: actual.caracteristicas.map((item, otroIndice) =>
+                                otroIndice === index
+                                  ? { ...item, ponderacion: event.target.value }
+                                  : item
+                              ),
+                            }));
+                            setErroresEdicion((actual) => ({ ...actual, [`ponderacion-${index}`]: "" }));
+                          }
                         }
                         required
+                        aria-invalid={Boolean(erroresEdicion[`ponderacion-${index}`])}
+                        aria-describedby={erroresEdicion[`ponderacion-${index}`] ? `error-ponderacion-puesto-edicion-${index}` : undefined}
                         style={{ display: "block", width: "100%", padding: "0.6rem" }}
                       />
+                      {erroresEdicion[`ponderacion-${index}`] && (
+                        <p id={`error-ponderacion-puesto-edicion-${index}`} role="alert" style={fieldErrorStyle}>
+                          {erroresEdicion[`ponderacion-${index}`]}
+                        </p>
+                      )}
                     </label>
                     <button
                       type="button"
@@ -493,7 +575,10 @@ function ResultadosPuestos() {
               )}
               <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", marginTop: "1rem" }}>
                 <Boton texto={guardando ? "Guardando..." : "Guardar cambios"} type="submit" disabled={guardando} />
-                <Boton texto="Cancelar" type="button" onClick={() => setPuestoEnEdicion(null)} disabled={guardando} />
+                <Boton texto="Cancelar" type="button" onClick={() => {
+                  setPuestoEnEdicion(null);
+                  setErroresEdicion({});
+                }} disabled={guardando} />
               </div>
             </form>
           </section>

@@ -1,15 +1,17 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
+import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
+import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiva";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
+  getBackendSuccessMessage,
   getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type CompetenciaDto,
@@ -32,6 +34,16 @@ const controlStyle = {
   border: "1px solid #667260",
   borderRadius: "4px",
 };
+
+const fieldErrorStyle = {
+  margin: "0.35rem 0 0",
+  color: "#B91C1C",
+  fontSize: "0.875rem",
+  fontWeight: 700,
+};
+
+type CampoFormularioCompetencia = "codigo" | "nombre" | "descripcion";
+type ErroresFormularioCompetencia = Partial<Record<CampoFormularioCompetencia, string>>;
 
 const overlayStyle = {
   position: "fixed" as const,
@@ -57,6 +69,11 @@ export default function GestionarCompetencias() {
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [mensajeSinResultados, setMensajeSinResultados] = useState("");
+  const [erroresFormulario, setErroresFormulario] = useState<ErroresFormularioCompetencia>({});
+
+  useEffect(() => {
+    preloadAlertAudio();
+  }, []);
 
   const consultar = async (filtro = "") => {
     setConsultaRealizada(true);
@@ -110,6 +127,7 @@ export default function GestionarCompetencias() {
     setFormulario(formularioVacio);
     setIdEdicion(null);
     setError("");
+    setErroresFormulario({});
     setModalAbierto(true);
   };
 
@@ -124,6 +142,7 @@ export default function GestionarCompetencias() {
     });
     setIdEdicion(competencia.id);
     setError("");
+    setErroresFormulario({});
     setModalAbierto(true);
   };
 
@@ -131,19 +150,27 @@ export default function GestionarCompetencias() {
     event.preventDefault();
     setError("");
     setMensaje("");
+    const nuevosErrores: ErroresFormularioCompetencia = {};
 
-    if (!formulario.codigo.trim() || formulario.codigo.length > 30) {
-      setError("El código es obligatorio y no puede superar 30 caracteres.");
-      return;
+    if (!formulario.codigo.trim()) {
+      nuevosErrores.codigo = "Ingresá el código.";
+    } else if (formulario.codigo.length > 30) {
+      nuevosErrores.codigo = "El código no puede superar 30 caracteres.";
     }
-    if (!formulario.nombre.trim() || formulario.nombre.length > 50) {
-      setError("El nombre es obligatorio y no puede superar 50 caracteres.");
-      return;
+    if (!formulario.nombre.trim()) {
+      nuevosErrores.nombre = "Ingresá el nombre.";
+    } else if (formulario.nombre.length > 50) {
+      nuevosErrores.nombre = "El nombre no puede superar 50 caracteres.";
     }
     if (formulario.descripcion.trim().length < 30 || formulario.descripcion.length > 300) {
-      setError("La descripción debe tener entre 30 y 300 caracteres.");
+      nuevosErrores.descripcion = "La descripción debe tener entre 30 y 300 caracteres.";
+    }
+    if (Object.keys(nuevosErrores).length > 0) {
+      setErroresFormulario(nuevosErrores);
+      playAlertSmooth();
       return;
     }
+    setErroresFormulario({});
 
     setGuardando(true);
     try {
@@ -171,6 +198,7 @@ export default function GestionarCompetencias() {
       );
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
+      playAlertSmooth();
     } finally {
       setGuardando(false);
     }
@@ -190,12 +218,12 @@ export default function GestionarCompetencias() {
     setMensaje("");
     setCargando(true);
     try {
-      const respuesta = await backendRequest<string>(
+      const respuesta = await backendRequest<unknown>(
         `/gestionar-competencias/delete/${encodeURIComponent(String(competencia.id))}/responsable/${encodeURIComponent(idConsultorLimpio)}`,
         { method: "DELETE" }
       );
       await refrescarConsulta();
-      setMensaje(respuesta);
+      setMensaje(getBackendSuccessMessage(respuesta));
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
     } finally {
@@ -203,11 +231,13 @@ export default function GestionarCompetencias() {
     }
   };
 
-  const cambiarCampo = (campo: keyof FormularioCompetencia, valor: string) => {
+  const cambiarCampo = (campo: CampoFormularioCompetencia, valor: string) => {
     setFormulario((actual) => ({
       ...actual,
       [campo]: valor,
     }));
+    setErroresFormulario((actual) => ({ ...actual, [campo]: "" }));
+    setError("");
   };
 
   return (
@@ -237,8 +267,6 @@ export default function GestionarCompetencias() {
         </BarraBusqueda>
 
         {cargando && <p role="status">Consultando competencias del backend...</p>}
-        {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
-        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
 
         {consultaRealizada && (
           <Tabla
@@ -267,13 +295,13 @@ export default function GestionarCompetencias() {
             Ingresá un nombre y seleccioná Buscar para ver competencias.
           </FeedbackMessage>
         )}
+        {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nueva competencia" onClick={abrirAlta} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionada === null || cargando} />
           <Boton texto="Eliminar" onClick={() => void eliminar()} disabled={seleccionada === null || cargando} />
-          <Link href="/">
-            <Boton texto="Inicio" type="button" />
-          </Link>
+          <BotonCancelarOperacion />
         </div>
       </section>
 
@@ -283,45 +311,69 @@ export default function GestionarCompetencias() {
             <h2 id="titulo-form-competencia" style={{ textAlign: "center", fontSize: "1.5rem" }}>
               {idEdicion === null ? "Nueva competencia" : "Modificar competencia"}
             </h2>
-            <form onSubmit={guardar}>
+            <form onSubmit={guardar} noValidate>
               <ul className="form-field-list">
                 <li>
                   <label>
                     Código
                     <input
+                      id="codigo-competencia"
                       value={formulario.codigo}
                       onChange={(event) => cambiarCampo("codigo", event.target.value)}
                       maxLength={30}
                       required
                       disabled={idEdicion !== null}
+                      aria-invalid={Boolean(erroresFormulario.codigo)}
+                      aria-describedby={erroresFormulario.codigo ? "error-codigo-competencia" : undefined}
                       style={controlStyle}
                     />
+                    {erroresFormulario.codigo && (
+                      <p id="error-codigo-competencia" role="alert" style={fieldErrorStyle}>
+                        {erroresFormulario.codigo}
+                      </p>
+                    )}
                   </label>
                 </li>
                 <li>
                   <label>
                     Nombre
                     <input
+                      id="nombre-competencia"
                       value={formulario.nombre}
                       onChange={(event) => cambiarCampo("nombre", event.target.value)}
                       maxLength={50}
                       required
+                      aria-invalid={Boolean(erroresFormulario.nombre)}
+                      aria-describedby={erroresFormulario.nombre ? "error-nombre-competencia" : undefined}
                       style={controlStyle}
                     />
+                    {erroresFormulario.nombre && (
+                      <p id="error-nombre-competencia" role="alert" style={fieldErrorStyle}>
+                        {erroresFormulario.nombre}
+                      </p>
+                    )}
                   </label>
                 </li>
                 <li>
                   <label>
                     Descripción
                     <textarea
+                      id="descripcion-competencia"
                       value={formulario.descripcion}
                       onChange={(event) => cambiarCampo("descripcion", event.target.value)}
                       minLength={30}
                       maxLength={300}
                       required
                       rows={4}
+                      aria-invalid={Boolean(erroresFormulario.descripcion)}
+                      aria-describedby={erroresFormulario.descripcion ? "error-descripcion-competencia" : undefined}
                       style={controlStyle}
                     />
+                    {erroresFormulario.descripcion && (
+                      <p id="error-descripcion-competencia" role="alert" style={fieldErrorStyle}>
+                        {erroresFormulario.descripcion}
+                      </p>
+                    )}
                   </label>
                 </li>
                 <li>
@@ -329,7 +381,12 @@ export default function GestionarCompetencias() {
                     Tipo
                     <select
                       value={formulario.tipo}
-                      onChange={(event) => cambiarCampo("tipo", event.target.value as TipoCompetencia)}
+                      onChange={(event) =>
+                        setFormulario((actual) => ({
+                          ...actual,
+                          tipo: event.target.value as TipoCompetencia,
+                        }))
+                      }
                       disabled={idEdicion !== null}
                       style={controlStyle}
                     >

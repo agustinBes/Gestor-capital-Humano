@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
+import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
@@ -9,6 +10,7 @@ import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiv
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
+  getBackendSuccessMessage,
   getErrorMessage,
   getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
@@ -34,6 +36,7 @@ export default function EvaluarCandidato() {
   const [preguntas, setPreguntas] = useState<PreguntaDto[]>([]);
   const [cargando, setCargando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState("");
+  const [mensajeOperacion, setMensajeOperacion] = useState("");
   const [mensajeSinResultados, setMensajeSinResultados] = useState("");
 
   const [seleccionados, setSeleccionados] = useState<number[]>([]);
@@ -85,6 +88,7 @@ export default function EvaluarCandidato() {
     setPaddingArriba("1rem");
     setCargando(true);
     setErrorBusqueda("");
+    setMensajeOperacion("");
     setMensajeSinResultados("");
 
     const parametros = new URLSearchParams();
@@ -134,8 +138,9 @@ export default function EvaluarCandidato() {
 
     setCargando(true);
     setErrorBusqueda("");
+    setMensajeOperacion("");
     try {
-      await backendRequest<string>(
+      const respuesta = await backendRequest<unknown>(
         `/gestionar-preguntas/delete/${encodeURIComponent(idPregunta)}/responsable/${encodeURIComponent(idConsultorLimpio)}`,
         { method: "DELETE" }
       );
@@ -143,6 +148,7 @@ export default function EvaluarCandidato() {
         actuales.filter((pregunta) => pregunta.id !== preguntaSeleccionada.id)
       );
       setSeleccionados([]);
+      setMensajeOperacion(getBackendSuccessMessage(respuesta));
     } catch (errorEliminacion: unknown) {
       setErrorBusqueda(getErrorMessage(errorEliminacion));
     } finally {
@@ -256,6 +262,8 @@ export default function EvaluarCandidato() {
     setGuardandoEdicion(true);
     setErroresEdicion({});
     setErrorSolicitudEdicion("");
+    setErrorBusqueda("");
+    setMensajeOperacion("");
     try {
       const actualizada = await backendRequest<PreguntaDto>(
         `/gestionar-preguntas/update/${encodeURIComponent(String(preguntaEnEdicion.id))}`,
@@ -270,8 +278,10 @@ export default function EvaluarCandidato() {
       );
       setSeleccionados([]);
       setPreguntaEnEdicion(null);
+      setMensajeOperacion(`Pregunta modificada: ${actualizada.nombre}.`);
     } catch (errorSolicitud: unknown) {
       setErrorSolicitudEdicion(getErrorMessage(errorSolicitud));
+      setErrorBusqueda(getErrorMessage(errorSolicitud));
       playAlertSmooth();
     } finally {
       setGuardandoEdicion(false);
@@ -388,7 +398,9 @@ export default function EvaluarCandidato() {
             />
           </label>
         </BarraBusqueda>
-        <div style={{ display: "flex", justifyContent: "center", margin: "0.5rem 0 1rem" }}>
+        <div style={{ display: "flex", justifyContent: "center", margin: "0.5rem 0 1rem",gap: "0.75rem" }}>
+          <BotonCancelarOperacion />
+
           <Link href="/gestionar-preguntas/dar-alta-pregunta">
             <Boton texto="Nueva pregunta" padding="10px 10px" />
           </Link>
@@ -426,6 +438,14 @@ export default function EvaluarCandidato() {
                     : undefined
                 }
               />
+              {errorBusqueda && (
+                <FeedbackMessage variant="error">
+                  No se pudo completar la operación: {errorBusqueda}
+                </FeedbackMessage>
+              )}
+              {mensajeOperacion && (
+                <FeedbackMessage variant="success">{mensajeOperacion}</FeedbackMessage>
+              )}
 
               <div
                 style={{
@@ -454,11 +474,6 @@ export default function EvaluarCandidato() {
         )}
 
         {mostrarTablas && cargando && <p role="status">Buscando preguntas...</p>}
-        {mostrarTablas && errorBusqueda && (
-          <FeedbackMessage variant="error">
-            No se pudieron cargar las preguntas: {errorBusqueda}
-          </FeedbackMessage>
-        )}
       </div>
 
       {preguntaEnEdicion && (

@@ -210,6 +210,11 @@ export class BackendApiError extends Error {
 }
 
 const DEFAULT_BACKEND_ERROR_MESSAGE = "El servidor no pudo completar la solicitud.";
+const activeBackendRequests = new Set<AbortController>();
+
+export function cancelPendingBackendRequests(): void {
+  activeBackendRequests.forEach((controller) => controller.abort());
+}
 
 export function getBackendErrorMessage(detail: string): string {
   if (!detail.trim()) return DEFAULT_BACKEND_ERROR_MESSAGE;
@@ -237,29 +242,60 @@ export function getBackendErrorMessage(detail: string): string {
   return detail.trim();
 }
 
+export function getBackendSuccessMessage(response: unknown): string {
+  if (typeof response === "string" && response.trim()) return response.trim();
+
+  if (typeof response === "object" && response !== null) {
+    const body = response as Record<string, unknown>;
+    const message = [body.message, body.mensaje].find(
+      (candidate): candidate is string =>
+        typeof candidate === "string" && Boolean(candidate.trim())
+    );
+    if (message) return message.trim();
+  }
+
+  throw new Error("El servidor completó la operación sin devolver un mensaje.");
+}
+
 export async function backendRequest<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
-  const response = await fetch(`/api/backend${path}`, {
-    ...init,
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    const message = getBackendErrorMessage(await response.text());
-    throw new BackendApiError(
-      message,
-      response.status,
-      response.statusText
-    );
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const abortFromExternalSignal = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) {
+    abortFromExternalSignal();
+  } else {
+    externalSignal?.addEventListener("abort", abortFromExternalSignal, { once: true });
   }
+  activeBackendRequests.add(controller);
 
-  const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    return response.json() as Promise<T>;
+  try {
+    const response = await fetch(`/api/backend${path}`, {
+      ...init,
+      signal: controller.signal,
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      const message = getBackendErrorMessage(await response.text());
+      throw new BackendApiError(
+        message,
+        response.status,
+        response.statusText
+      );
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      return (await response.json()) as T;
+    }
+    return (await response.text()) as T;
+  } finally {
+    activeBackendRequests.delete(controller);
+    externalSignal?.removeEventListener("abort", abortFromExternalSignal);
   }
-  return response.text() as Promise<T>;
 }
 
 export function getErrorMessage(error: unknown): string {

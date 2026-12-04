@@ -1,15 +1,17 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
 import Boton from "../../componentes/boton";
+import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Tabla from "../../componentes/tabla";
 import FeedbackMessage from "@/componentes/feedback-message";
+import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiva";
 import {
   backendRequest,
   DEFAULT_DELETE_CONSULTOR_ID,
   getErrorMessage,
+  getBackendSuccessMessage,
   getSearchEmptyResultMessage,
   isPositiveLongIdentifier,
   type OpcionRespuestaDto,
@@ -46,6 +48,12 @@ const controlStyle = {
   borderRadius: "4px",
 };
 
+const fieldErrorStyle = {
+  margin: "0.35rem 0 0",
+  color: "#B91C1C",
+  fontSize: "0.875rem",
+  fontWeight: 700,
+};
 
 const overlayStyle = {
   position: "fixed" as const,
@@ -71,6 +79,11 @@ export default function GestionarOpcionesRespuesta() {
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [mensajeSinResultados, setMensajeSinResultados] = useState("");
+  const [erroresFormulario, setErroresFormulario] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    preloadAlertAudio();
+  }, []);
 
   const consultar = async (filtro = "") => {
     setConsultaRealizada(true);
@@ -124,6 +137,7 @@ export default function GestionarOpcionesRespuesta() {
     setFormulario(formularioVacio());
     setIdEdicion(null);
     setError("");
+    setErroresFormulario({});
     setModalAbierto(true);
   };
 
@@ -141,6 +155,7 @@ export default function GestionarOpcionesRespuesta() {
     });
     setIdEdicion(opcionRespuesta.id);
     setError("");
+    setErroresFormulario({});
     setModalAbierto(true);
   };
 
@@ -155,9 +170,15 @@ export default function GestionarOpcionesRespuesta() {
         opcion.fila === fila ? { ...opcion, [campo]: valor } : opcion
       ),
     }));
+    setErroresFormulario((actual) => {
+      const siguiente = { ...actual };
+      delete siguiente[`${campo}-${fila}`];
+      return siguiente;
+    });
   };
 
   const agregarOpcion = () => {
+    setErroresFormulario({});
     setFormulario((actual) => {
       const siguiente = actual.opciones.length + 1;
       return {
@@ -171,6 +192,7 @@ export default function GestionarOpcionesRespuesta() {
   };
 
   const quitarOpcion = (fila: number) => {
+    setErroresFormulario({});
     setFormulario((actual) => ({
       ...actual,
       opciones: actual.opciones
@@ -188,40 +210,54 @@ export default function GestionarOpcionesRespuesta() {
     setError("");
     setMensaje("");
 
-    if (!formulario.nombre.trim() || formulario.nombre.length > 50) {
-      setError("El nombre es obligatorio y no puede superar 50 caracteres.");
-      return;
+    const nuevosErrores: Record<string, string> = {};
+    if (!formulario.nombre.trim()) {
+      nuevosErrores.nombre = "Ingresá el nombre.";
+    } else if (formulario.nombre.length > 50) {
+      nuevosErrores.nombre = "El nombre no puede superar 50 caracteres.";
     }
-    if (!formulario.descripcion.trim() || formulario.descripcion.length > 300) {
-      setError("La descripción es obligatoria y no puede superar 300 caracteres.");
-      return;
+    if (!formulario.descripcion.trim()) {
+      nuevosErrores.descripcion = "Ingresá la descripción.";
+    } else if (formulario.descripcion.length > 300) {
+      nuevosErrores.descripcion = "La descripción no puede superar 300 caracteres.";
     }
     if (formulario.opciones.length < 2) {
-      setError("Se requieren al menos dos opciones de respuesta.");
-      return;
+      nuevosErrores.opciones = "Se requieren al menos dos opciones de respuesta.";
     }
 
     const descripcionesNormalizadas = formulario.opciones.map((opcion) =>
       opcion.descripcion.trim().toLocaleLowerCase()
     );
-    if (descripcionesNormalizadas.some((descripcion) => !descripcion || descripcion.length > 100)) {
-      setError("Cada opción requiere una descripción de hasta 100 caracteres.");
-      return;
-    }
-    if (new Set(descripcionesNormalizadas).size !== descripcionesNormalizadas.length) {
-      setError("Las descripciones de las opciones no pueden repetirse.");
-      return;
-    }
+    formulario.opciones.forEach((opcion, index) => {
+      const descripcion = opcion.descripcion.trim();
+      if (!descripcion) {
+        nuevosErrores[`descripcion-${opcion.fila}`] = "Ingresá la descripción de la opción.";
+      } else if (descripcion.length > 100) {
+        nuevosErrores[`descripcion-${opcion.fila}`] = "La descripción no puede superar 100 caracteres.";
+      } else if (descripcionesNormalizadas.filter((item) => item === descripcionesNormalizadas[index]).length > 1) {
+        nuevosErrores[`descripcion-${opcion.fila}`] = "Las descripciones de las opciones no pueden repetirse.";
+      }
+    });
 
     const ordenes = formulario.opciones.map((opcion) => Number(opcion.orden));
-    if (
-      ordenes.some(
-        (orden) =>
-          !Number.isInteger(orden) || orden < 1 || orden > formulario.opciones.length
-      ) ||
-      new Set(ordenes).size !== ordenes.length
-    ) {
-      setError(`Los órdenes deben ser únicos y consecutivos del 1 al ${formulario.opciones.length}.`);
+    formulario.opciones.forEach((opcion, index) => {
+      const orden = ordenes[index];
+      if (
+        opcion.orden.trim() === "" ||
+        !Number.isInteger(orden) ||
+        orden < 1 ||
+        orden > formulario.opciones.length
+      ) {
+        nuevosErrores[`orden-${opcion.fila}`] =
+          `El orden debe ser un entero entre 1 y ${formulario.opciones.length}.`;
+      } else if (ordenes.filter((item) => item === orden).length > 1) {
+        nuevosErrores[`orden-${opcion.fila}`] = "El orden no puede repetirse.";
+      }
+    });
+
+    setErroresFormulario(nuevosErrores);
+    if (Object.keys(nuevosErrores).length > 0) {
+      playAlertSmooth();
       return;
     }
 
@@ -254,6 +290,7 @@ export default function GestionarOpcionesRespuesta() {
       );
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
+      playAlertSmooth();
     } finally {
       setGuardando(false);
     }
@@ -276,12 +313,12 @@ export default function GestionarOpcionesRespuesta() {
     setError("");
     setMensaje("");
     try {
-      const respuesta = await backendRequest<string>(
+      const respuesta = await backendRequest<unknown>(
         `/opciones-de-respuesta/delete/${encodeURIComponent(idOpcionRespuesta)}/responsable/${encodeURIComponent(idConsultorLimpio)}`,
         { method: "DELETE" }
       );
       await refrescarConsulta();
-      setMensaje(respuesta);
+      setMensaje(getBackendSuccessMessage(respuesta));
     } catch (errorSolicitud: unknown) {
       setError(getErrorMessage(errorSolicitud));
     } finally {
@@ -316,8 +353,6 @@ export default function GestionarOpcionesRespuesta() {
         </BarraBusqueda>
 
         {cargando && <p role="status">Consultando opciones de respuesta...</p>}
-        {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
-        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
 
         {consultaRealizada && (
           <Tabla
@@ -349,13 +384,13 @@ export default function GestionarOpcionesRespuesta() {
             Ingresá un nombre y seleccioná Buscar para ver opciones de respuesta.
           </FeedbackMessage>
         )}
+        {error && <FeedbackMessage variant="error">{error}</FeedbackMessage>}
+        {mensaje && <FeedbackMessage variant="success">{mensaje}</FeedbackMessage>}
         <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.75rem", marginTop: "1rem" }}>
           <Boton texto="Nueva opción de respuesta" onClick={abrirAlta} />
           <Boton texto="Modificar" onClick={abrirEdicion} disabled={seleccionada === null || cargando} />
           <Boton texto="Eliminar" onClick={() => void eliminar()} disabled={seleccionada === null || cargando} />
-          <Link href="/">
-            <Boton texto="Inicio" type="button" />
-          </Link>
+          <BotonCancelarOperacion />
         </div>
       </section>
 
@@ -365,37 +400,62 @@ export default function GestionarOpcionesRespuesta() {
             <h2 id="titulo-form-opciones" style={{ textAlign: "center", fontSize: "1.5rem" }}>
               {idEdicion === null ? "Nueva opción de respuesta" : "Modificar opción de respuesta"}
             </h2>
-            <form onSubmit={guardar}>
+            <form onSubmit={guardar} noValidate>
               <ul className="form-field-list">
                 <li>
                   <label>
                     Nombre
                     <input
+                      id="nombre-opcion-respuesta"
                       value={formulario.nombre}
-                      onChange={(event) => setFormulario((actual) => ({ ...actual, nombre: event.target.value }))}
+                      onChange={(event) => {
+                        setFormulario((actual) => ({ ...actual, nombre: event.target.value }));
+                        setErroresFormulario((actual) => ({ ...actual, nombre: "" }));
+                      }}
                       maxLength={50}
                       required
                       disabled={idEdicion !== null}
+                      aria-invalid={Boolean(erroresFormulario.nombre)}
+                      aria-describedby={erroresFormulario.nombre ? "error-nombre-opcion-respuesta" : undefined}
                       style={controlStyle}
                     />
+                    {erroresFormulario.nombre && (
+                      <p id="error-nombre-opcion-respuesta" role="alert" style={fieldErrorStyle}>
+                        {erroresFormulario.nombre}
+                      </p>
+                    )}
                   </label>
                 </li>
                 <li>
                   <label>
                     Descripción
                     <textarea
+                      id="descripcion-opcion-respuesta"
                       value={formulario.descripcion}
-                      onChange={(event) => setFormulario((actual) => ({ ...actual, descripcion: event.target.value }))}
+                      onChange={(event) => {
+                        setFormulario((actual) => ({ ...actual, descripcion: event.target.value }));
+                        setErroresFormulario((actual) => ({ ...actual, descripcion: "" }));
+                      }}
                       maxLength={300}
                       required
                       rows={3}
+                      aria-invalid={Boolean(erroresFormulario.descripcion)}
+                      aria-describedby={erroresFormulario.descripcion ? "error-descripcion-opcion-respuesta" : undefined}
                       style={controlStyle}
                     />
+                    {erroresFormulario.descripcion && (
+                      <p id="error-descripcion-opcion-respuesta" role="alert" style={fieldErrorStyle}>
+                        {erroresFormulario.descripcion}
+                      </p>
+                    )}
                   </label>
                 </li>
               </ul>
 
               <h3>Opciones</h3>
+              {erroresFormulario.opciones && (
+                <p role="alert" style={fieldErrorStyle}>{erroresFormulario.opciones}</p>
+              )}
               <p>
                 El orden debe ser consecutivo desde 1. Al modificar, el backend no permite cambiar
                 la cantidad de opciones ni sus números de fila.
@@ -406,6 +466,7 @@ export default function GestionarOpcionesRespuesta() {
                     <label>
                       Orden
                       <input
+                        id={`orden-opcion-${opcion.fila}`}
                         type="number"
                         value={opcion.orden}
                         min={1}
@@ -413,19 +474,34 @@ export default function GestionarOpcionesRespuesta() {
                         step={1}
                         onChange={(event) => actualizarOpcion(opcion.fila, "orden", event.target.value)}
                         required
+                        aria-invalid={Boolean(erroresFormulario[`orden-${opcion.fila}`])}
+                        aria-describedby={erroresFormulario[`orden-${opcion.fila}`] ? `error-orden-opcion-${opcion.fila}` : undefined}
                         style={controlStyle}
                       />
+                      {erroresFormulario[`orden-${opcion.fila}`] && (
+                        <p id={`error-orden-opcion-${opcion.fila}`} role="alert" style={fieldErrorStyle}>
+                          {erroresFormulario[`orden-${opcion.fila}`]}
+                        </p>
+                      )}
                     </label>
                     <label>
                       Descripción
                       <textarea
+                        id={`descripcion-opcion-${opcion.fila}`}
                         value={opcion.descripcion}
                         onChange={(event) => actualizarOpcion(opcion.fila, "descripcion", event.target.value)}
                         maxLength={100}
                         required
                         rows={1}
+                        aria-invalid={Boolean(erroresFormulario[`descripcion-${opcion.fila}`])}
+                        aria-describedby={erroresFormulario[`descripcion-${opcion.fila}`] ? `error-descripcion-opcion-${opcion.fila}` : undefined}
                         style={ {...controlStyle,resize:"none"} }
                       />
+                      {erroresFormulario[`descripcion-${opcion.fila}`] && (
+                        <p id={`error-descripcion-opcion-${opcion.fila}`} role="alert" style={fieldErrorStyle}>
+                          {erroresFormulario[`descripcion-${opcion.fila}`]}
+                        </p>
+                      )}
                     </label>
                    
                     {idEdicion === null && (
