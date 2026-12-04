@@ -21,6 +21,33 @@ function leerEvaluados(): EvaluadosDto[] {
   return datos ? (JSON.parse(datos) as EvaluadosDto[]) : [];
 }
 
+function leerNombrePuesto(): string {
+  if (typeof window === "undefined") return "";
+  return sessionStorage.getItem("nombrePuestoEvaluacion") ?? "";
+}
+
+function nombreArchivoEvaluados(nombrePuesto: string): string {
+  const nombreSeguro = nombrePuesto
+    .trim()
+    .replace(/[^\p{L}\p{N}._-]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${nombreSeguro}-candidatos.csv`;
+}
+
+function obtenerNombreArchivo(response: Response): string | null {
+  const disposition = response.headers.get("Content-Disposition");
+  if (!disposition) return null;
+
+  const rfc5987 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (rfc5987?.[1]) {
+    return decodeURIComponent(rfc5987[1]);
+  }
+
+  const filename = disposition.match(/filename="([^"]+)"/i)
+    ?? disposition.match(/filename=([^;]+)/i);
+  return filename?.[1]?.trim().replace(/^"|"$/g, "") ?? null;
+}
+
 export default function EvaluarCandidatoPagina3() {
   const router = useRouter();
   const hidratado = useSyncExternalStore(
@@ -29,6 +56,7 @@ export default function EvaluarCandidatoPagina3() {
     obtenerEstadoServidor
   );
   const [evaluados] = useState(leerEvaluados);
+  const [nombrePuesto] = useState(leerNombrePuesto);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
@@ -36,6 +64,7 @@ export default function EvaluarCandidatoPagina3() {
 
   useEffect(() => {
     sessionStorage.removeItem("candidatosEvaluadosDto");
+    sessionStorage.removeItem("nombrePuestoEvaluacion");
   }, []);
 
   useEffect(() => {
@@ -52,7 +81,8 @@ export default function EvaluarCandidatoPagina3() {
     setCargando(true);
     setError("");
     try {
-      const response = await fetch("/api/backend/gestion-cuestionarios/candidatos/export", {
+      const parametros = new URLSearchParams({ nombrePuesto });
+      const response = await fetch(`/api/backend/gestion-cuestionarios/candidatos/export?${parametros.toString()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(evaluados),
@@ -66,7 +96,8 @@ export default function EvaluarCandidatoPagina3() {
       const url = URL.createObjectURL(archivo);
       const enlace = document.createElement("a");
       enlace.href = url;
-      enlace.download = "evaluados.csv";
+      const nombreDevuelto = obtenerNombreArchivo(response);
+      enlace.download = nombreDevuelto ?? nombreArchivoEvaluados(nombrePuesto);
       enlace.click();
       URL.revokeObjectURL(url);
       setExportado(true);

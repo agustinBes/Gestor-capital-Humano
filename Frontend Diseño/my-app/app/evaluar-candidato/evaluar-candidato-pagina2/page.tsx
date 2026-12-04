@@ -62,6 +62,10 @@ console.log("Puesto seleccionado:", puestoSeleccionado);
         }
       );
       sessionStorage.setItem("candidatosEvaluadosDto", JSON.stringify(resultado));
+      sessionStorage.setItem(
+        "nombrePuestoEvaluacion",
+        puestoSeleccionado?.nombre ?? ""
+      );
       router.push("/evaluar-candidato/evaluar-candidato-pagina2/evaluar-candidato-pagina3");
     } catch (solicitudError: unknown) {
       setError(getErrorMessage(solicitudError));
