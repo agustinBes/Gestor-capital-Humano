@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Boton from "../../componentes/boton";
+import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import BarraBusqueda from "@/componentes/barra-busqueda";
 import Link from "next/dist/client/link";
 
@@ -136,9 +137,13 @@ export default function CompletarCuestionario() {
             />
           </label>
         </BarraBusqueda>
-        <Link href="/gestionar-puestos/dar-alta-puesto">
-          <Boton texto="Nuevo puesto" padding="10px 20px" />
-        </Link>
+        <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+          <BotonCancelarOperacion />
+
+          <Link href="/gestionar-puestos/dar-alta-puesto">
+            <Boton texto="Nuevo puesto" padding="10px 20px" />
+          </Link>
+        </div>
       </div>
     </div>
   );

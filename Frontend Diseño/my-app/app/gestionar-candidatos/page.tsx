@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import Boton from "../../componentes/boton";
+import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import FeedbackMessage from "@/componentes/feedback-message";
 import Tabla from "../../componentes/tabla";
 import {
@@ -143,6 +143,7 @@ export default function GestionarCandidatos() {
                 type="submit"
                 disabled={importando}
               />
+              <BotonCancelarOperacion />
             </div>
           </form>
           {errorImportacion && <FeedbackMessage variant="error">{errorImportacion}</FeedbackMessage>}
@@ -161,9 +162,6 @@ export default function GestionarCandidatos() {
               onClick={() => void listarCandidatos()}
               disabled={cargandoLista}
             />
-            <Link href="/">
-              <Boton texto="Inicio" type="button" />
-            </Link>
           </div>
 
           {cargandoLista && <p role="status">Consultando candidatos...</p>}

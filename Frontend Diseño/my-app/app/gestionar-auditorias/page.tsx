@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import Boton from "../../componentes/boton";
+import BotonCancelarOperacion from "@/componentes/boton-cancelar-operacion";
 import FeedbackMessage from "@/componentes/feedback-message";
 import Tabla from "../../componentes/tabla";
 import { backendRequest, getErrorMessage } from "@/lib/backend-api";
@@ -61,9 +61,7 @@ export default function GestionarAuditorias() {
             onClick={() => void listarAuditorias()}
             disabled={cargando}
           />
-          <Link href="/">
-            <Boton texto="Inicio" type="button" />
-          </Link>
+          <BotonCancelarOperacion />
         </div>
 
         {cargando && <p role="status">Consultando auditorías...</p>}

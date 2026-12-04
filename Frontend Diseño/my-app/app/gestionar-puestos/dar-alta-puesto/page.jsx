@@ -6,6 +6,14 @@ import Boton from "../../../componentes/boton";
 import InputMayus from "../../../componentes/inputMayus";
 import FeedbackMessage from "@/componentes/feedback-message";
 import { backendRequest, getErrorMessage } from "@/lib/backend-api";
+import { playAlertSmooth, preloadAlertAudio } from "@/componentes/alerta-auditiva";
+
+const fieldErrorStyle = {
+  margin: "0.35rem 0 0",
+  color: "#B91C1C",
+  fontSize: "0.875rem",
+  fontWeight: 700,
+};
 
 const formInicial = {
   codigo: "",
@@ -28,9 +36,11 @@ export default function AltaPuesto() {
   const [errorCatalogo, setErrorCatalogo] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
+  const [errores, setErrores] = useState({});
   const [puestoCreado, setPuestoCreado] = useState(null);
 
   useEffect(() => {
+    preloadAlertAudio();
     let activo = true;
     backendRequest("/gestionar-competencias/lista")
       .then((resultado) => {
@@ -50,6 +60,8 @@ export default function AltaPuesto() {
 
   const handleChange = (campo) => (event) => {
     setFormData((actual) => ({ ...actual, [campo]: event.target.value }));
+    setErrores((actual) => ({ ...actual, [campo]: "" }));
+    setError("");
   };
 
   const actualizarFila = (id, campo, valor) => {
@@ -58,9 +70,12 @@ export default function AltaPuesto() {
         fila.id === id ? { ...fila, [campo]: valor } : fila
       )
     );
+    setErrores((actuales) => ({ ...actuales, [`${campo}-${id}`]: "" }));
+    setError("");
   };
 
   const agregarFila = () => {
+    setErrores({});
     setFilas((actuales) => [
       ...actuales,
       { id: siguienteFilaId, competenciaId: "", ponderacion: "" },
@@ -69,6 +84,7 @@ export default function AltaPuesto() {
   };
 
   const quitarFila = (id) => {
+    setErrores({});
     setFilas((actuales) =>
       actuales.length > 2 ? actuales.filter((fila) => fila.id !== id) : actuales
     );
@@ -77,33 +93,44 @@ export default function AltaPuesto() {
   const crearPuesto = async (event) => {
     event.preventDefault();
     setError("");
+    const nuevosErrores = {};
 
-    if (formData.codigo.trim().length === 0 || formData.codigo.length > 30) {
-      setError("El código es obligatorio y no puede superar 30 caracteres.");
-      return;
+    if (!formData.codigo.trim()) {
+      nuevosErrores.codigo = "Ingresá el código.";
+    } else if (formData.codigo.length > 30) {
+      nuevosErrores.codigo = "El código no puede superar 30 caracteres.";
     }
-    if (formData.nombre.trim().length === 0 || formData.nombre.length > 50) {
-      setError("El nombre es obligatorio y no puede superar 50 caracteres.");
-      return;
+    if (!formData.nombre.trim()) {
+      nuevosErrores.nombre = "Ingresá el nombre del puesto.";
+    } else if (formData.nombre.length > 50) {
+      nuevosErrores.nombre = "El nombre no puede superar 50 caracteres.";
     }
     if (formData.descripcion.trim().length < 30 || formData.descripcion.length > 300) {
-      setError("La descripción debe tener entre 30 y 300 caracteres.");
-      return;
+      nuevosErrores.descripcion = "La descripción debe tener entre 30 y 300 caracteres.";
     }
-    if (formData.empresa.trim().length === 0 || formData.empresa.length > 50) {
-      setError("La empresa es obligatoria y no puede superar 50 caracteres.");
-      return;
+    if (!formData.empresa.trim()) {
+      nuevosErrores.empresa = "Ingresá la empresa.";
+    } else if (formData.empresa.length > 50) {
+      nuevosErrores.empresa = "La empresa no puede superar 50 caracteres.";
     }
     if (filas.length < 2 || filas.some((fila) => !fila.competenciaId)) {
-      setError("Elegí una competencia en cada fila; se requieren al menos dos.");
-      return;
+      if (filas.length < 2) {
+        nuevosErrores.competencias = "Se requieren al menos dos competencias.";
+      }
+      filas.filter((fila) => !fila.competenciaId).forEach((fila) => {
+        nuevosErrores[`competencia-${fila.id}`] = "Seleccioná una competencia.";
+      });
     }
 
     const idsCompetencia = filas.map((fila) => fila.competenciaId);
-    if (new Set(idsCompetencia).size !== idsCompetencia.length) {
-      setError("Cada competencia solo puede seleccionarse una vez.");
-      return;
-    }
+    filas.forEach((fila) => {
+      if (
+        fila.competenciaId &&
+        idsCompetencia.filter((id) => id === fila.competenciaId).length > 1
+      ) {
+        nuevosErrores[`competencia-${fila.id}`] = "Cada competencia solo puede seleccionarse una vez.";
+      }
+    });
 
     const caracteristicas = {};
     for (const fila of filas) {
@@ -114,10 +141,16 @@ export default function AltaPuesto() {
         ponderacion < 0 ||
         ponderacion > 10
       ) {
-        setError("Cada ponderación debe ser un número entero entre 0 y 10.");
-        return;
+        nuevosErrores[`ponderacion-${fila.id}`] = "Ingresá un entero entre 0 y 10.";
+      } else if (fila.competenciaId) {
+        caracteristicas[Number(fila.competenciaId)] = ponderacion;
       }
-      caracteristicas[Number(fila.competenciaId)] = ponderacion;
+    }
+
+    setErrores(nuevosErrores);
+    if (Object.keys(nuevosErrores).length > 0) {
+      playAlertSmooth();
+      return;
     }
 
     setGuardando(true);
@@ -136,6 +169,7 @@ export default function AltaPuesto() {
       setPuestoCreado(resultado);
     } catch (errorSolicitud) {
       setError(getErrorMessage(errorSolicitud));
+      playAlertSmooth();
     } finally {
       setGuardando(false);
     }
@@ -147,6 +181,7 @@ export default function AltaPuesto() {
     setSiguienteFilaId(3);
     setPuestoCreado(null);
     setError("");
+    setErrores({});
   };
 
   const competenciasDisponibles = competencias.filter(
@@ -174,40 +209,53 @@ export default function AltaPuesto() {
           </FeedbackMessage>
         )}
 
-        <form onSubmit={crearPuesto}>
+        <form onSubmit={crearPuesto} noValidate>
           <ul className="form-field-list">
             <li>
               <InputMayus
                 label="Código:"
                 placeholder="Código"
+                id="codigo-puesto"
                 value={formData.codigo}
                 onChange={handleChange("codigo")}
+                ariaInvalid={Boolean(errores.codigo)}
+                ariaDescribedby={errores.codigo ? "error-codigo-puesto" : undefined}
               />
+              {errores.codigo && <p id="error-codigo-puesto" role="alert" style={fieldErrorStyle}>{errores.codigo}</p>}
             </li>
             <li>
               <InputMayus
                 label="Nombre del puesto:"
                 placeholder="Nombre"
+                id="nombre-puesto"
                 value={formData.nombre}
                 onChange={handleChange("nombre")}
+                ariaInvalid={Boolean(errores.nombre)}
+                ariaDescribedby={errores.nombre ? "error-nombre-puesto" : undefined}
               />
+              {errores.nombre && <p id="error-nombre-puesto" role="alert" style={fieldErrorStyle}>{errores.nombre}</p>}
             </li>
             <li>
               <label>
                 Descripción:
                 <textarea
+                  id="descripcion-puesto"
                   placeholder="Descripción (30 a 300 caracteres)"
                   value={formData.descripcion}
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setFormData((actual) => ({
                       ...actual,
                       descripcion: event.target.value,
-                    }))
-                  }
+                    }));
+                    setErrores((actual) => ({ ...actual, descripcion: "" }));
+                    setError("");
+                  }}
                   minLength={30}
                   maxLength={300}
                   required
                   rows={4}
+                  aria-invalid={Boolean(errores.descripcion)}
+                  aria-describedby={errores.descripcion ? "error-descripcion-puesto" : undefined}
                   style={{
                     width: "100%",
                     padding: "0.55rem",
@@ -216,20 +264,26 @@ export default function AltaPuesto() {
                     background: "#E0E4D3",
                   }}
                 />
+                {errores.descripcion && <p id="error-descripcion-puesto" role="alert" style={fieldErrorStyle}>{errores.descripcion}</p>}
               </label>
             </li>
             <li>
               <InputMayus
                 label="Empresa:"
                 placeholder="Empresa"
+                id="empresa-puesto"
                 value={formData.empresa}
                 onChange={handleChange("empresa")}
+                ariaInvalid={Boolean(errores.empresa)}
+                ariaDescribedby={errores.empresa ? "error-empresa-puesto" : undefined}
               />
+              {errores.empresa && <p id="error-empresa-puesto" role="alert" style={fieldErrorStyle}>{errores.empresa}</p>}
             </li>
           </ul>
 
           <fieldset style={{ margin: "1.5rem 0", border: "1px solid #1E2A1C", padding: "1rem" }}>
             <legend>Competencias requeridas y ponderaciones</legend>
+            {errores.competencias && <p role="alert" style={fieldErrorStyle}>{errores.competencias}</p>}
             <p style={{ marginBottom: "1rem" }}>
               Elegí al menos dos competencias y asigná a cada una una ponderación de 0 a 10.
             </p>
@@ -257,13 +311,14 @@ export default function AltaPuesto() {
                     <label>
                       Competencia {index + 1}
                       <select
+                        id={`competencia-puesto-${fila.id}`}
                         aria-label={`Competencia de la fila ${index + 1}`}
                         value={fila.competenciaId}
-                        onChange={(event) =>
-                          actualizarFila(fila.id, "competenciaId", event.target.value)
-                        }
+                        onChange={(event) => actualizarFila(fila.id, "competenciaId", event.target.value)}
                         required
                         disabled={cargandoCatalogo || Boolean(errorCatalogo)}
+                        aria-invalid={Boolean(errores[`competencia-${fila.id}`])}
+                        aria-describedby={errores[`competencia-${fila.id}`] ? `error-competencia-puesto-${fila.id}` : undefined}
                         style={{
                           width: "100%",
                           padding: "0.55rem",
@@ -283,10 +338,16 @@ export default function AltaPuesto() {
                           </option>
                         ))}
                       </select>
+                      {errores[`competencia-${fila.id}`] && (
+                        <p id={`error-competencia-puesto-${fila.id}`} role="alert" style={fieldErrorStyle}>
+                          {errores[`competencia-${fila.id}`]}
+                        </p>
+                      )}
                     </label>
                     <label>
                       Ponderación
                       <input
+                        id={`ponderacion-puesto-${fila.id}`}
                         type="number"
                         aria-label={`Ponderación de la fila ${index + 1}`}
                         min="0"
@@ -297,6 +358,8 @@ export default function AltaPuesto() {
                           actualizarFila(fila.id, "ponderacion", event.target.value)
                         }
                         required
+                        aria-invalid={Boolean(errores[`ponderacion-${fila.id}`])}
+                        aria-describedby={errores[`ponderacion-${fila.id}`] ? `error-ponderacion-puesto-${fila.id}` : undefined}
                         style={{
                           width: "100%",
                           padding: "0.55rem",
@@ -304,6 +367,11 @@ export default function AltaPuesto() {
                           borderRadius: "4px",
                         }}
                       />
+                      {errores[`ponderacion-${fila.id}`] && (
+                        <p id={`error-ponderacion-puesto-${fila.id}`} role="alert" style={fieldErrorStyle}>
+                          {errores[`ponderacion-${fila.id}`]}
+                        </p>
+                      )}
                     </label>
                     <button
                       type="button"
