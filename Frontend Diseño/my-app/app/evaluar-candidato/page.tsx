@@ -22,6 +22,7 @@ export default function EvaluarCandidato() {
   const [apellido, setApellido] = useState("");
   const [candidatos, setCandidatos] = useState<CandidatoDto[]>([]);
   const [aEvaluar, setAEvaluar] = useState<CandidatoDto[]>([]);
+  const [eliminados, setEliminados] = useState<number[]>([]);
   const [seleccionados, setSeleccionados] = useState<number[]>([]);
   const [busquedaRealizada, setBusquedaRealizada] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -84,6 +85,16 @@ export default function EvaluarCandidato() {
     );
   };
 
+  const seleccionarCandidatoAEvaluar = (index: number) => {
+    const candidatoId = aEvaluar[index]?.id;
+    if (candidatoId === undefined) return;
+    setEliminados((actuales) =>
+      actuales.includes(candidatoId)
+        ? actuales.filter((id) => id !== candidatoId)
+        : [...actuales, candidatoId]
+    );
+  };
+
   const agregarSeleccionados = () => {
     const nuevos = candidatos.filter(
       (candidato) =>
@@ -91,7 +102,6 @@ export default function EvaluarCandidato() {
         !aEvaluar.some((existente) => existente.id === candidato.id)
     );
     setAEvaluar((actuales) => [...actuales, ...nuevos]);
-    setSeleccionados([]);
   };
   const agregarTodos = () => {
     const nuevos = candidatos.filter(
@@ -99,15 +109,16 @@ export default function EvaluarCandidato() {
         !aEvaluar.some((existente) => existente.id === candidato.id)
     );
     setAEvaluar((actuales) => [...actuales, ...nuevos]);
-    setSeleccionados([]);
-  }
-  const eliminarSeleccionados = () => {
-setAEvaluar((actuales) =>
-      actuales.filter((candidato) => seleccionados.includes(candidato.id))
-    );
-    setSeleccionados([]);
   }
 
+  const eliminarSeleccionados = () => {
+    setAEvaluar((actuales) =>
+      actuales.filter((candidato) => !eliminados.includes(candidato.id))
+    );
+    setEliminados([]);
+  };
+
+  
   const continuar = () => {
     const parametros = new URLSearchParams();
     aEvaluar.forEach((candidato) => parametros.append("candidatos", String(candidato.id)));
@@ -214,14 +225,18 @@ setAEvaluar((actuales) =>
             candidato.nombre,
             candidato.apellido,
           ])}
+          onRowClick={seleccionarCandidatoAEvaluar}
+          seleccionados={aEvaluar.flatMap((candidato, index) =>
+            eliminados.includes(candidato.id) ? [index] : []
+          )}
         />
         <div style={{display:aEvaluar.length === 0 ? "none" : "flex",flexDirection: "row", justifyContent: "center", margin: "1rem", gap: "1rem"}}>
         <div style={{ display: "flex",flexDirection: "row", justifyContent: "center", margin: "1rem",gap: "1rem" }}>
           <Boton2
             color="#ff4757"
-            texto="eliminar"
+            texto="Eliminar"
             onClick={eliminarSeleccionados}
-            disabled={aEvaluar.length === 0}
+            disabled={eliminados.length === 0}
           />
           <Boton
             texto="Siguiente"
